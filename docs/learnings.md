@@ -187,7 +187,7 @@ Entry format, one or two lines:
 
 2026-11-14: The parent agent did not start the validator for the staff review of the site. A wrong claim reached a fixer: "Starlight checks its options only during astro build". `astro check` runs the same hook. The fixer found the error. Rule: Before a fixer gets the findings of a review, run the validator on them. Do this for each review.
 
-2026-11-14: In an STE rewrite, a writer dropped the words "maps … to" from a table row. Rule: Before you commit a rewrite, compare each old line with its new line, fact by fact.
+2026-11-14: In an STE rewrite, a writer dropped the words "maps … to" from a table row. On 2026-11-27, a staff review fixer rewrote `pr-body.md` whole with the Write tool and kept no copy, so it could not diff the old and the new text. A rebuild writer replaced the whole `NaiveStateFlow.kt` in a scratch copy with a fixed file for the Try it check. The old file also declared `FakeQueue`, so the first Try it run failed to compile with "Unresolved reference 'FakeQueue'". Rule: Before you rewrite or replace a whole file, copy the old file to your task directory. After the change, diff the copy with the new file. Make sure that the new file keeps each top-level declaration of the old file that other files use. Before you commit a rewrite, compare each old line with its new line, fact by fact.
 
 2026-11-14: A writer put new pipeline steps after Edit. This broke the rule that Edit and Merge are one pass. Rule: Before you insert a step in a sequence, read each sentence that names the steps around it.
 
