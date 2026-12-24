@@ -158,7 +158,7 @@ A layout modifier node implements `LayoutModifierNode`. Its `measure` function g
 
 The padding modifier offsets the constraints by the padding, measures the wrapped measurable one time, and adds the padding to the size, inside the constraints. Then it places the child at the start padding and the top padding[^padding-451]. `Modifier.padding(all)` sets `rtlAware` to true[^padding-117]. If `rtlAware` is true, the node places the child with `placeRelative`. Otherwise, it uses `place`[^padding-451]. `placeRelative` mirrors the x position if the layout direction is right-to-left[^placeable-217]. The rebuild has no placement, so it does not show this offset.
 
-The size modifier makes target constraints from the size[^size-808]. If `enforceIncoming` is true, it clamps the target constraints into the constraints that it gets[^size-846]. `Modifier.size` sets `enforceIncoming` to true[^size-145]. `Modifier.requiredSize` sets it to false, so the target size replaces the constraints that the modifier gets[^size-353][^size-846]. Thus a chain of two `size` modifiers does not work: the first one sets exact bounds, and the second one must stay inside them[^constraints-size-modifier].
+The size modifier makes target constraints from the size[^size-808]. If `enforceIncoming` is true, it keeps the target constraints inside the constraints that it gets[^size-846]. `Modifier.size` sets `enforceIncoming` to true[^size-145]. `Modifier.requiredSize` sets it to false, so the target size replaces the constraints that the modifier gets[^size-353][^size-846]. Thus a chain of two `size` modifiers does not work: the first one sets exact bounds, and the second one must stay inside them[^constraints-size-modifier].
 
 ### One measure for each child
 
@@ -211,7 +211,7 @@ Each `Layout` is a node, and its modifiers wrap it from the outside in. Constrai
 ```mermaid
 flowchart TD
   parent["Parent measure policy"] -->|"constraints"| pad["padding: offset the constraints"]
-  pad -->|"smaller constraints"| size["size: clamp the target size"]
+  pad -->|"smaller constraints"| size["size: keep the target size inside the constraints"]
   size -->|"exact constraints"| policy["Measure policy of the node"]
   policy -->|"constraints, one measure for each child"| child["Child node"]
   child -->|"size"| policy

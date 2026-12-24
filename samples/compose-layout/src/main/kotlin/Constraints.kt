@@ -14,7 +14,7 @@ data class Constraints(
         addToMax(maxHeight, vertical),
     )
 
-    // Clamps the bounds of other into these bounds.
+    // Keeps the bounds of other inside these bounds.
     fun constrain(other: Constraints) = Constraints(
         other.minWidth.coerceIn(minWidth, maxWidth),
         other.maxWidth.coerceIn(minWidth, maxWidth),
