@@ -45,3 +45,22 @@ device: false
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+## The problem
+
+A Compose screen is a tree of layout nodes. In the composition phase, Compose runs the composable functions and makes this tree. In the examples of the Compose docs, each composable function maps to one layout node[^phases-composition]. Then the layout phase gives each node a size and a position. Each node does three steps: it measures its children, it decides its own size, and it places its children[^phases-layout].
+
+Modifiers change these steps. Each modifier node wraps the rest of the modifier chain and the layout node. So a modifier can change the size requirements and the placement of the node that it wraps[^constraints-modifiers-ui]. A parent gives each child constraints: a minimum and a maximum for the width and the height. The constraints go down the tree and down each modifier chain, and the sizes come back up[^constraints-passed]. Thus the order of the modifiers decides which constraints each modifier gets.
+
+Two rules keep the layout phase fast:
+
+- In a layout pass, Compose visits each node only one time. So the time of the pass grows linearly with the count of nodes. If a pass visited each node more than one time, the time would grow exponentially[^phases-layout].
+- A parent measures each child only one time. A second measure of a child throws a runtime exception[^intrinsic-doc].
+
+This chapter builds a small layout system without the second rule. Then it shows where the system breaks, and how Compose keeps the rule.
+
+[^phases-composition]: Compose phases, "Composition": [https://developer.android.com/develop/ui/compose/phases#composition](https://developer.android.com/develop/ui/compose/phases#composition)
+[^phases-layout]: Compose phases, "Layout": [https://developer.android.com/develop/ui/compose/phases#layout](https://developer.android.com/develop/ui/compose/phases#layout)
+[^constraints-modifiers-ui]: Constraints and modifier order, "Modifiers in the UI tree": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui)
+[^constraints-passed]: Constraints and modifier order, "How constraints are passed from parent to child": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#constraints-passed](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#constraints-passed)
+[^intrinsic-doc]: Intrinsic measurements in Compose layouts: [https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements](https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements)
