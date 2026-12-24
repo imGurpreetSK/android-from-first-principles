@@ -132,10 +132,10 @@ In `doFrame`, `Choreographer` gives the VSYNC time, the deadline of the preferre
 `finishFrame` reports the total time of each frame, from `IntendedVsync` to `FrameCompleted`[^jank-tracker-177]. Then it compares `GpuCompleted` with the deadline:
 
 - `JankTracker` keeps the time at which the next frame starts if no extra buffer waits in the queue. If a frame starts more than 0.1 frame interval before that time, `JankTracker` treats the frame as triple buffered, and it moves the deadline later[^jank-tracker-194]. A comment gives the reason: the queue holds enough buffers to hide one late frame.
-- If `GpuCompleted` is before the deadline, the frame is not janky. If `JankTracker` treats the frame as triple buffered, it counts the frame as `kHighInputLatency`[^jank-tracker-209].
-- Otherwise, `JankTracker` counts the frame as janky (`kMissedDeadline`)[^jank-tracker-218].
+- If `GpuCompleted` is before the deadline, the frame is not a jank frame. If `JankTracker` treats the frame as triple buffered, it counts the frame as `kHighInputLatency`[^jank-tracker-209].
+- Otherwise, `JankTracker` counts the frame as a jank frame (`kMissedDeadline`)[^jank-tracker-218].
 
-For a janky frame only, `JankTracker` looks for the slow stages[^jank-tracker-234]. It has four comparisons. Each comparison measures the time between two indexes of `FrameInfo`[^jank-tracker-39]:
+For a jank frame only, `JankTracker` looks for the slow stages[^jank-tracker-234]. It has four comparisons. Each comparison measures the time between two indexes of `FrameInfo`[^jank-tracker-39]:
 
 | Comparison | From | To | Threshold |
 | --- | --- | --- | --- |
@@ -146,19 +146,19 @@ For a janky frame only, `JankTracker` looks for the slow stages[^jank-tracker-23
 
 `JankTracker` calculates the thresholds again if the frame interval changes[^jank-tracker-269]. It does not count a stage of 10 s or more. A comment says that such a delay is an ANR, not jank[^jank-tracker-63].
 
-Since Android 12, a frame is janky if its `GpuCompleted` time is at or after its `FrameDeadline`[^jank-tracker-12-201]. `JankTracker` also keeps the older count, as a legacy jank count[^jank-tracker-12-170].
+Since Android 12, a frame is a jank frame if its `GpuCompleted` time is at or after its `FrameDeadline`[^jank-tracker-12-201]. `JankTracker` also keeps the older count, as a legacy jank count[^jank-tracker-12-170].
 
 <GoDeeper title="buffer stuffing and Davey frames">
 
 `Choreographer.onWaitForBufferRelease` gets the time that the client waited for the release of a buffer. If that time is more than half a frame interval, it marks the buffer queue as stuffed[^choreographer-284]. Then the next `doFrame` can delay the frame. It asks for the next VSYNC and returns, to reduce the count of queued buffers[^choreographer-1096].
 
-If a janky frame takes 700 ms or more, `JankTracker` logs a `Davey! duration=…ms` line with each value of its frame info[^jank-tracker-243].
+If a jank frame takes 700 ms or more, `JankTracker` logs a `Davey! duration=…ms` line with each value of its frame info[^jank-tracker-243].
 
 </GoDeeper>
 
 ### The app can read the data
 
-`ProfileData::dump` prints the counts: the total frames, the janky frames, the legacy janky frames, four percentiles of the frame time and a count for each jank type[^profiledata-112]. The names of the jank types are in a list in the same file, for example `Slow UI thread`[^profiledata-25]. `dumpsys gfxinfo` prints this data.
+`ProfileData::dump` prints the counts: the total frames, the jank frames, the legacy jank frames, four percentiles of the frame time and a count for each jank type[^profiledata-112]. The names of the jank types are in a list in the same file, for example `Slow UI thread`[^profiledata-25]. `dumpsys gfxinfo` prints this data.
 
 `dumpsys gfxinfo` takes two options. `framestats` adds the frame info of the frames that `JankTracker` keeps. `reset` clears the data after the dump[^threadedrenderer-670]. `RenderProxy::dumpProfileInfo` runs the dump on the render thread[^renderproxy-355]. For `framestats`, `JankTracker::dumpFrames` prints a `---PROFILEDATA---` block. The block has one line of field names and then one line for each frame, with one value for each index of `FrameInfo`. It leaves out the frames with no `SyncStart`[^jank-tracker-302].
 
