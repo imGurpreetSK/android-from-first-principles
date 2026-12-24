@@ -174,7 +174,7 @@ An intrinsic query asks a child for its size before the measure. It does not mea
 
 A layout modifier changes the measure of its node. A parent data modifier gives data to the parent layout. `ParentDataModifierNode` is a modifier node that gives this data. The parent layout reads it as `parentData` during measurement and placement[^parentdatamodifiernode-24].
 
-In a `Row`, `Modifier.weight` adds a `LayoutWeightElement` to the chain[^row-383]. The element creates a `LayoutWeightNode`. That node is a `ParentDataModifierNode`, and it writes the weight and `fill` into `RowColumnParentData`[^rowcolumnimpl-454][^rowcolumnimpl-485]. The measure policy of `Row` reads the weight of each child in its first loop. A child with no weight gets its measure in that loop. A child with weight gets its measure in the second loop[^rowcolumnmeasurepolicy-104].
+In a `Row`, `Modifier.weight` adds a `LayoutWeightElement` to the chain[^row-383]. The element creates a `LayoutWeightNode`. That node is a `ParentDataModifierNode`, and it writes the weight and `fill` into `RowColumnParentData`[^rowcolumnimpl-454][^rowcolumnimpl-485]. The measure policy of `Row` reads the weight of each child in its first loop. A child with no weight gets its measure in that loop[^rowcolumnmeasurepolicy-104]. A child with weight gets its measure in the second loop[^rowcolumnmeasurepolicy-176].
 
 </GoDeeper>
 
