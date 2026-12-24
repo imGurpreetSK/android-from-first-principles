@@ -69,6 +69,14 @@ android {
             // The API level of the Android 17 baseline of the chapter.
             targetSdk = 37
         }
+        // The app of the touch-dispatch chapter. Its device prompts run installTouchDispatchRelease.
+        create("touchDispatch") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".touchDispatch"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
