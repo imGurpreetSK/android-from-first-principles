@@ -255,6 +255,109 @@ flowchart TD
   server --> result["Response goes back up the chain to the app"]
 ```
 
+## Try it
+
+### 1. Add a pool to the rebuild
+
+Change `connect()` in `NaiveClient` so that it uses a connection again. Keep a map from a key to a `Connection`. Make the key from the scheme, the host and the port of the URL. If the map has a connection for the key, return it. If not, connect through `FakeNetwork` and put the new connection into the map.
+
+Then add a test in a new file in `samples/networking/src/test/kotlin/`. Send three calls to `https://example.com/a`, `/b` and `/c` through one `NaiveClient`. Assert that `connectCount` is 1. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :networking:test
+```
+
+Your test passes. The breaking test fails, because the flaw is gone. The other tests pass, because a pool does not change the order of the interceptors or the request that the last interceptor sends. The Gradle output includes these lines:
+
+```
+NaiveClientTest > naiveClient_opensNewConnection_forEachCallToSameHost() FAILED
+    org.opentest4j.AssertionFailedError at NaiveClientTest.kt:43
+
+7 tests completed, 1 failed
+```
+
+### 2. Call OkHttp on the main thread
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `networking` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installNetworkingRelease
+```
+
+This flavor adds OkHttp 5.5.1 and the `INTERNET` permission to the launch app. Its `NetworkingActivity` reads the extra `mode`. For `main`, it calls `execute()` for `https://example.com/` on the main thread. Clear the log, start the Activity, and read the crash log:
+
+```sh
+adb logcat -c
+```
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.networking/io.github.imgurpreetsk.afp.launchapp.NetworkingActivity --es mode main
+```
+
+```sh
+adb logcat -d -b crash
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+… E AndroidRuntime: FATAL EXCEPTION: main
+…
+… E AndroidRuntime: java.lang.RuntimeException: Unable to start activity …
+…
+… E AndroidRuntime: Caused by: android.os.NetworkOnMainThreadException
+… E AndroidRuntime: 	at android.os.StrictMode$AndroidBlockGuardPolicy.onNetwork(StrictMode.java:…)
+… E AndroidRuntime: 	at java.net.Inet6AddressImpl.lookupHostByName(Inet6AddressImpl.java:…)
+… E AndroidRuntime: 	at java.net.Inet6AddressImpl.lookupAllHostAddr(Inet6AddressImpl.java:…)
+…
+… E AndroidRuntime: 	at java.net.InetAddress.getAllByName(InetAddress.java:…)
+… E AndroidRuntime: 	at okhttp3.internal.dns.InetAddressDns.lookup(InetAddressDns.kt:…)
+…
+… E AndroidRuntime: 	at okhttp3.internal.connection.RouteSelector.…
+…
+… E AndroidRuntime: 	at okhttp3.internal.connection.RealCall.execute(RealCall.kt:…)
+… E AndroidRuntime: 	at io.github.imgurpreetsk.afp.launchapp.NetworkingActivity.onCreate(NetworkingActivity.java:…)
+…
+```
+
+Read the `Caused by` stack from the bottom to the top:
+
+- `onCreate` calls `RealCall.execute()` on the main thread[^realcall-182].
+- `RouteSelector` asks the DNS of the client for the addresses of `example.com`[^routeselector-226]. The default DNS calls `InetAddress.getAllByName()`[^inetaddressdns-24].
+- `Inet6AddressImpl.lookupHostByName()` calls the `onNetwork()` hook of the thread policy[^inet6addressimpl-113].
+- The policy of the main thread has the penalty "death on network", so `onNetwork()` throws `NetworkOnMainThreadException`[^strictmode-1844][^strictmode-1592].
+
+The exception is not an `IOException`, so OkHttp throws it to `execute()` and does not try another route[^fastfallbackexchangefinder-117][^fastfallbackexchangefinder-88]. The exception leaves `onCreate`. `ActivityThread` puts it into a `RuntimeException` with the text "Unable to start activity"[^activitythread-4573]. The platform stops the call at the DNS lookup. No TCP connect starts.
+
+### 3. Send a cleartext request
+
+For `cleartext`, `NetworkingActivity` calls `enqueue()` for `http://1.1.1.1/`. In `onFailure`, it logs the name of the current thread and the exception with the tag `Networking`. Clear the log, start the Activity, and read the lines of the tag:
+
+```sh
+adb logcat -c
+```
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.networking/io.github.imgurpreetsk.afp.launchapp.NetworkingActivity --es mode cleartext
+```
+
+```sh
+adb logcat -d -s Networking
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+… I Networking: onFailure on OkHttp …: java.net.UnknownServiceException: CLEARTEXT communication to 1.1.1.1 not permitted by network security policy
+```
+
+- The thread name starts with `OkHttp`, not `main`. `AsyncCall` runs the chain and calls `onFailure` on a thread of the `Dispatcher`[^realcall-577].
+- The host is an IP literal, so OkHttp does no DNS lookup[^routeselector-174].
+- `RealRoutePlanner` asks `NetworkSecurityPolicy` and throws `UnknownServiceException` before it connects[^realrouteplanner-217][^android10platform-128].
+- The flavor has no Network Security Config file, so the default config takes its cleartext value from the `usesCleartextTraffic` flag[^manifestconfigsource-112]. The flavor sets no `usesCleartextTraffic` attribute and targets API level 37. For API level 28 and higher, cleartext is off by default[^security-config-cleartext].
+
 [^routeselector-226]: RouteSelector.kt, lines 226–228: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228)
 [^connectplan-51]: ConnectPlan.kt, lines 51–57: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57)
 [^okhttpclient-56]: OkHttpClient.kt, lines 56–61: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61)
@@ -350,3 +453,4 @@ flowchart TD
 [^dns-54]: Dns.kt, line 54: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L54](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L54)
 [^androiddns-121]: AndroidDns.kt, lines 121–136: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L121-L136](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L121-L136)
 [^androiddns-96]: AndroidDns.kt, lines 96–104: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L96-L104](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L96-L104)
+[^activitythread-4573]: ActivityThread.java, lines 4573–4577: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4573](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4573)
