@@ -9,6 +9,9 @@ class NaiveKeyValueFile(private val file: File) {
     // A test can replace the stream, for example with a stream that stops in the middle of a write.
     var openOutput: (File) -> OutputStream = { it.outputStream() }
 
+    // A test can run code between the read and the write of update, so it sets the order of two updates with no threads.
+    var afterRead: () -> Unit = {}
+
     fun get(key: String): String? = map[key]
 
     fun toMap(): Map<String, String> = map.toMap()
@@ -22,6 +25,16 @@ class NaiveKeyValueFile(private val file: File) {
         openOutput(file).use { out ->
             out.write(map.entries.joinToString("") { "${it.key}=${it.value}\n" }.toByteArray())
         }
+    }
+    // endregion
+
+    // region update
+    // Nothing stops a second update between the read and the write.
+    // If two updates read the same old value, the last write replaces the result of the other update.
+    fun update(key: String, transform: (String?) -> String) {
+        val old = get(key)
+        afterRead()
+        put(key, transform(old))
     }
     // endregion
 }

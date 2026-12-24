@@ -42,7 +42,40 @@ class NaiveKeyValueFileTest {
         assertEquals(emptyMap<String, String>(), NaiveKeyValueFile(file).toMap())
     }
     // endregion
+
+    @Test
+    fun update_writesTransformOfOldValue() {
+        val file = File(dir, "prefs")
+        val store = NaiveKeyValueFile(file)
+        store.put("counter", "0")
+        store.update("counter", ::increment)
+        store.update("counter", ::increment)
+        assertEquals("2", NaiveKeyValueFile(file).get("counter"))
+    }
+
+    // region lostUpdate
+    @Test
+    fun naiveStore_losesUpdate_whenTwoIncrementsInterleave() {
+        val store = NaiveKeyValueFile(File(dir, "prefs"))
+        store.put("counter", "0")
+
+        // After the first update reads 0, a second update runs to its end. It also reads 0, and it writes 1.
+        var hookRan = false
+        store.afterRead = {
+            if (!hookRan) {
+                hookRan = true
+                store.update("counter", ::increment)
+            }
+        }
+        // Then the first update writes 1 over the 1 of the second update.
+        store.update("counter", ::increment)
+
+        assertEquals("1", store.get("counter"))
+    }
+    // endregion
 }
+
+private fun increment(old: String?) = ((old?.toInt() ?: 0) + 1).toString()
 
 // region crashAfter
 // Writes the first bytes to out, and then throws, as a process that stops in the middle of a write.
