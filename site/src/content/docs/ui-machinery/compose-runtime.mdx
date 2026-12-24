@@ -159,6 +159,24 @@ If `withFrameNanos` runs on an `AndroidUiDispatcher` for the same `Choreographer
 
 </GoDeeper>
 
+## Mental model
+
+Each composition pass runs in a mutable snapshot. Its read observer links each state object that a recompose scope reads to that scope. A write in a snapshot stays in that snapshot until the apply. At the apply, the runtime checks each written state object. If another snapshot wrote it after the start, the policy must find the values equivalent or merge them, else the apply fails. After an apply, the apply observers get the changed state objects. The `Recomposer` marks the scopes that read them, waits for the next frame, and runs only those scopes again, each pass in a new snapshot.
+
+```mermaid
+flowchart TD
+  pass["Composition pass in a mutable snapshot"] -->|"read observer"| reads["Each scope records the state objects that it reads"]
+  pass -->|"write"| local["The write stays in the snapshot"]
+  local --> apply{"Apply: did another snapshot write the state after the start?"}
+  apply -->|"no"| global["The records of the snapshot become global"]
+  apply -->|"yes"| policy{"Policy: equivalent values, or a merge result?"}
+  policy -->|"yes"| global
+  policy -->|"no: merge returns null"| fail["SnapshotApplyResult.Failure"]
+  global --> observers["Apply observers get the changed state objects"]
+  observers --> marked["Recomposer marks each scope that read a changed state object"]
+  marked -->|"withFrameNanos: next Choreographer frame"| pass
+```
+
 [^state-doc]: State and Jetpack Compose, "State in composables": [https://developer.android.com/develop/ui/compose/state#state-in-composables](https://developer.android.com/develop/ui/compose/state#state-in-composables)
 [^mm-optimistic]: Thinking in Compose, "Recomposition is optimistic": [https://developer.android.com/develop/ui/compose/mental-model#optimistic](https://developer.android.com/develop/ui/compose/mental-model#optimistic)
 [^mm-any-order]: Thinking in Compose, "Composable functions can execute in any order": [https://developer.android.com/develop/ui/compose/mental-model#any-order](https://developer.android.com/develop/ui/compose/mental-model#any-order)
