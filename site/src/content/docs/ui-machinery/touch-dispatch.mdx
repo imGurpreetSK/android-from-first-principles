@@ -208,6 +208,24 @@ A handler consumes a change, so that its parent does not react to it[^compose-co
 
 </GoDeeper>
 
+## Mental model
+
+A touch is a gesture, and each layer picks its target one time, when the gesture starts. The kernel reports raw touch events in `/dev/input`. EventHub reads them, and InputReader makes motion events in display coordinates. InputDispatcher picks a window on `ACTION_DOWN`, keeps it in a touch state, and writes the events of the gesture to the input channel of that window. The main thread of the app reads the channel, and gets the moves in batches at the frame. ViewRootImpl gives each event to the root view. The Activity sees the event first, and then the ViewGroup dispatch runs. Each ViewGroup picks a touch target on `ACTION_DOWN` and sends the rest of the gesture to it. If a parent intercepts, the target gets `ACTION_CANCEL`, and the parent gets the rest of the gesture. Compose keeps a hit path for each pointer in the same way.
+
+```mermaid
+flowchart TD
+  kernel["Kernel: events in /dev/input"] --> eh["EventHub"]
+  eh --> ir["InputReader: motion event in display coordinates"]
+  ir --> id["InputDispatcher: picks a window on DOWN, keeps a touch state"]
+  id --> ch["Input channel: a socket pair"]
+  ch --> main["Main thread: moves in batches at the frame"]
+  main --> vri["ViewRootImpl"]
+  vri --> act["Activity.dispatchTouchEvent"]
+  act --> vg["ViewGroup: picks a touch target on DOWN"]
+  vg -->|"later events"| target["Touch target"]
+  vg -->|"intercept: CANCEL to the target"| parent["onTouchEvent of the parent"]
+```
+
 [^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
 [^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
 [^viewgroup-2839]: ViewGroup.java, lines 2839–2849: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839)
