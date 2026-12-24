@@ -147,7 +147,7 @@ After a new connection succeeds, `ConnectPlan.handleSuccess()` looks in the pool
 
 The pool also closes connections. By default, it keeps at most 5 idle connections, each for at most 5 minutes[^connectionpool-83][^connectionpool-28]. `closeConnections()` closes a connection that is idle for longer than the keep-alive time. If the pool has more idle connections than the limit, it closes the connection with the longest idle time[^realconnectionpool-190].
 
-Each `OkHttpClient` has its own connection pool and its own thread pools. The KDoc tells the app to make one client and use it for all calls[^okhttpclient-56]. Two clients do not share connections. So the pool helps only if the app shares one client.
+Each `OkHttpClient` that the app builds with `OkHttpClient()`, or with `OkHttpClient.Builder()` and the default settings, has its own connection pool and its own thread pools. The KDoc tells the app to make one client and use it for all calls[^okhttpclient-56]. If the app calls `newBuilder()` on a client, the new client shares the pools of that client[^okhttpclient-82]. Two clients with different pools do not share connections.
 
 <GoDeeper title="HTTP/2 and connection coalescing">
 
@@ -395,6 +395,7 @@ adb logcat -d -s Networking
 [^connectionpool-83]: ConnectionPool.kt, line 83: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L83](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L83)
 [^connectionpool-28]: ConnectionPool.kt, lines 28–35: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L28-L35](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L28-L35)
 [^realconnectionpool-190]: RealConnectionPool.kt, lines 190–261: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L190-L261](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L190-L261)
+[^okhttpclient-82]: OkHttpClient.kt, lines 82–83: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L82-L83](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L82-L83)
 [^routeselector-174]: RouteSelector.kt, lines 174–182: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L174-L182](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L174-L182)
 [^okhttpclient-603]: OkHttpClient.kt, line 603: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L603](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L603)
 [^dns-291]: Dns.kt, lines 291–295: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L291-L295](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L291-L295)
