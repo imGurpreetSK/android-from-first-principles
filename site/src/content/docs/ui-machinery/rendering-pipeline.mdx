@@ -49,6 +49,20 @@ Android has its own rule for a late frame. `JankTracker` marks a frame as janky 
 
 This chapter builds a renderer that records and draws each frame on the UI thread, and shows where it breaks. Then it shows how Android splits the work between the UI thread and a render thread, and how `JankTracker` finds the jank frames.
 
+## Build it naive
+
+The rebuild is a renderer in plain Kotlin, in the module `samples/rendering-pipeline`. It uses no `android.*` types, no real time and no threads.
+
+A fake clock stands in for the time and for the VSYNC source. VSYNC n comes at n × the frame interval. `work(ms)` moves the time by the work of a thread. `awaitVsync()` moves the time to the first VSYNC at or after now and returns its number:
+
+<Snippet file="rendering-pipeline/src/main/kotlin/NaiveRenderer.kt" region="clock" />
+
+The renderer is a stand-in for the frame loop of the UI thread. It waits for a VSYNC and adds the number of the VSYNC to `frameVsyncs`. Then it records and draws the frame, both on the UI thread. The UI thread waits for the next VSYNC only after the draw ends:
+
+<Snippet file="rendering-pipeline/src/main/kotlin/NaiveRenderer.kt" region="renderer" />
+
+A test shows that the rebuild works. The frame interval is 16 ms, and the record and the draw take 5 ms each. Each frame takes 10 ms, so the UI thread is free before the next VSYNC. A frame starts at each of the six VSYNCs: `frameVsyncs` is `[0, 1, 2, 3, 4, 5]`.
+
 [^choreographer-1183]: Choreographer.java, lines 1183–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183)
 [^rendernode-41]: RenderNode.java, lines 41–56: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41)
 [^jank-tracker-209]: JankTracker.cpp, lines 209–217: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209)
