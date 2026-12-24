@@ -341,7 +341,7 @@ adb shell input tap 540 1200
 … D TouchDispatch: child.onTouchEvent ACTION_UP
 ```
 
-The Activity sees each event first[^activity-4670]. The parent asks `onInterceptTouchEvent` for each event, because the child is its touch target[^viewgroup-2781]. The child gets the whole gesture.
+The Activity sees each event first[^activity-4670]. The parent calls its `onInterceptTouchEvent` on `ACTION_DOWN`, and then for each event while the child is its touch target[^viewgroup-2781]. The child gets the whole gesture.
 
 Then swipe up by 600 pixels in 300 ms:
 
