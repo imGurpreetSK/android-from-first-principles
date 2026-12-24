@@ -42,4 +42,19 @@ class NaiveStoreTest {
         store.commit()
         assertEquals(listOf("a"), seen.last())
     }
+
+    // region breaking
+    @Test
+    fun naiveStore_emitsUncommittedRow_whenTransactionRollsBack() {
+        val store = NaiveStore()
+        val seen = mutableListOf<List<String>>()
+        store.observe("notes") { seen += store.query("notes") }
+        store.beginTransaction()
+        store.insert("notes", "draft")
+        store.rollback()
+        assertEquals(emptyList<String>(), store.query("notes"))
+        // The observer saw a row that no longer exists, and no later notification removes it.
+        assertEquals(listOf(listOf("draft")), seen)
+    }
+    // endregion
 }
