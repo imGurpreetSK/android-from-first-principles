@@ -220,6 +220,41 @@ flowchart TD
   pad -->|"size + padding"| parent
 ```
 
+## Try it
+
+### 1. Measure each child one time
+
+Change `equalWidthColumn` so that it measures each child only one time. Keep the measure with loose constraints, keep the `Placeable` of each child, and calculate the width and the height of the column from these placeables. Remove the second measure. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :compose-layout:test
+```
+
+The breaking test fails, because the leaf now gets one measure. The other tests pass. The column test still gives 50 x 30, because the loose measure alone gives the width 50 and the height 10 + 20. The Gradle output includes these lines:
+
+```
+EqualWidthColumnTest > naiveLayout_measuresLeaf1024Times_whenTenColumnsMeasureTwice() FAILED
+    org.opentest4j.AssertionFailedError at EqualWidthColumnTest.kt:22
+
+10 tests completed, 1 failed
+```
+
+The column now gives each child its own width, not the widest width. To get one measure and the widest width, ask each child for its intrinsic width before the measure, as "The real thing" shows.
+
+### 2. Add ten more levels
+
+Undo the change of prompt 1. In the breaking test, change `repeat(10)` to `repeat(20)`, and change the expected count of the leaf from `1024` to `1048576`, which is 2<sup>20</sup>. Run the tests again:
+
+```sh
+samples/gradlew -p samples :compose-layout:test
+```
+
+All tests pass. Ten more levels make the count of leaf measures 1,024 times larger. The Gradle output includes this line:
+
+```
+BUILD SUCCESSFUL in …
+```
+
 [^phases-composition]: Compose phases, "Composition": [https://developer.android.com/develop/ui/compose/phases#composition](https://developer.android.com/develop/ui/compose/phases#composition)
 [^phases-layout]: Compose phases, "Layout": [https://developer.android.com/develop/ui/compose/phases#layout](https://developer.android.com/develop/ui/compose/phases#layout)
 [^constraints-modifiers-ui]: Constraints and modifier order, "Modifiers in the UI tree": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui)
