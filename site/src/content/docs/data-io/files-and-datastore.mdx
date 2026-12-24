@@ -121,7 +121,7 @@ The app makes the other directories. The first time that the app asks for `files
 
 Each write writes the whole map. `writeToFile` does these steps:
 
-1. If the file exists and no backup exists, it renames the file to the backup, `<name>.xml.bak`. If a backup already exists, it deletes the file and keeps the backup[^spi-222][^spi-787].
+1. If the file exists and no backup exists, it renames the file to the backup, `<name>.xml.bak`. If a backup already exists, it deletes the file and keeps the backup[^spi-222][^spi-757].
 2. It writes the whole map as XML to a new file with the file name[^spi-803].
 3. It calls `FileUtils.sync`, which calls `sync()` on the file descriptor of the stream[^spi-817][^fileutils-277].
 4. It deletes the backup[^spi-843].
@@ -350,7 +350,7 @@ The file is one XML document that holds the whole map. `writeToFile` writes it w
 [^spi-309]: SharedPreferencesImpl.java, lines 309–311: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#309](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#309)
 [^spi-280]: SharedPreferencesImpl.java, lines 280–296: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#280](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#280)
 [^spi-222]: SharedPreferencesImpl.java, lines 222–224: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#222](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#222)
-[^spi-787]: SharedPreferencesImpl.java, lines 787–796: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#787](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#787)
+[^spi-757]: SharedPreferencesImpl.java, lines 757–796: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#757](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#757)
 [^spi-803]: SharedPreferencesImpl.java, lines 803–813: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#803](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#803)
 [^spi-817]: SharedPreferencesImpl.java, line 817: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#817](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#817)
 [^fileutils-277]: FileUtils.java, lines 277–285: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/FileUtils.java#277](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/FileUtils.java#277)
