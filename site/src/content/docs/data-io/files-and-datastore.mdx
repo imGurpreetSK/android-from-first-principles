@@ -258,7 +258,7 @@ adb shell ls -ldn /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndData
 drwx------ … … … … … … /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore
 ```
 
-With `-n`, `ls` shows the owner and the group as numbers. The block shows the link count, the owner, the group, the size, the date and the time as `…`. The owner and the group are the same number, the app UID[^installd-876][^installd-806]. The mode is `drwx------` (0700), because the flavor targets API level 37, and 37 is 24 or higher[^installd-113][^installd-859]. The path is under `/data/user/0`[^utils-124][^utils-190].
+With `-n`, `ls` shows the owner and the group as numbers. The block shows the link count, the owner, the group, the size, the date and the time as `…`. The owner and the group are the same number, the app UID[^installd-876][^installd-806]. The mode is `drwx------` (0700), because the flavor targets API level 37, and 37 is 24 or higher[^installd-113][^installd-859]. The command uses the `/data/user/0` form of the path. An installd function always gives this form[^utils-131].
 
 List the directories in the data directory:
 
