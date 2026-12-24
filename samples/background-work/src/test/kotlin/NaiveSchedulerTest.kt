@@ -59,4 +59,17 @@ class NaiveSchedulerTest {
         clock.advanceTo(60)
         assertEquals(0, device.wakeups)
     }
+
+    // region wakeups
+    @Test
+    fun naiveScheduler_wakesDeviceForEachJob_whenIdleDeviceHasSpreadJobs() {
+        val device = Device(idle = true)
+        val scheduler = scheduler(device)
+        scheduler.schedule("sync", runAt = 10)
+        scheduler.schedule("upload", runAt = 25)
+        scheduler.schedule("backup", runAt = 40)
+        clock.advanceTo(60)
+        assertEquals(3, device.wakeups) // One wakeup for each job, not one for all three.
+    }
+    // endregion
 }
