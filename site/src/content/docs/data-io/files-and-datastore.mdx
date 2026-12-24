@@ -34,3 +34,27 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app keeps some small data after its process stops: a setting, a flag or a counter. A process loses its memory when it stops, so the app writes the data to a file.
+
+Android gives each app two types of storage. App-specific storage holds the files that only the app uses. Shared storage holds the files that the app shares with other apps. For sensitive data that other apps must not read, the docs tell you to use the directories in internal storage[^data-storage]. installd makes the internal data directory of each app. If the app targets API level 24 or higher, the directory has the mode 0700[^installd-113][^installd-859].
+
+Since Android 10, scoped storage applies to apps that target API level 29 or higher[^android-10]. Since Android 11, the system enforces scoped storage for apps that target Android 11 or higher. Such an app can get access only to its app-specific directory in external storage and to the types of media that it made[^android-11-privacy].
+
+A simple store keeps a map in memory. After each change, it writes the whole map to one file. Two problems can occur:
+
+- The process stops during a write. Then the file holds only the first part of the map.
+- Two updates read the same old value. Then the last write replaces the result of the other update.
+
+This chapter builds such a store and shows the two flaws. Then it shows how SharedPreferences, `AtomicFile` and DataStore write a file, and how DataStore keeps updates in sequence.
+
+[^data-storage]: Data and file storage overview: [https://developer.android.com/training/data-storage](https://developer.android.com/training/data-storage)
+[^installd-113]: InstalldNativeService.cpp, line 113: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113)
+[^installd-859]: InstalldNativeService.cpp, line 859: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859)
+[^android-10]: Android 10 behavior changes: [https://developer.android.com/about/versions/10/behavior-changes-10](https://developer.android.com/about/versions/10/behavior-changes-10)
+[^android-11-privacy]: Android 11 behavior changes, "Privacy": [https://developer.android.com/about/versions/11/behavior-changes-11#privacy](https://developer.android.com/about/versions/11/behavior-changes-11#privacy)
