@@ -42,4 +42,18 @@ class NaiveDispatcherTest {
         assertFalse(dispatcher.dispatch(MotionEvent(Action.DOWN, 200, 10)))
         assertEquals(emptyList<Action>(), root.received)
     }
+
+    // region flaw
+    @Test
+    fun naiveDispatch_leavesChildPressed_whenFingerMovesToSibling() {
+        dispatcher.dispatch(MotionEvent(Action.DOWN, 10, 10)) // in A
+        dispatcher.dispatch(MotionEvent(Action.MOVE, 60, 10)) // in B
+        dispatcher.dispatch(MotionEvent(Action.UP, 60, 10))
+        // A got no UP and no CANCEL, so A stays pressed.
+        assertTrue(a.pressed)
+        assertEquals(listOf(Action.DOWN), a.received)
+        // B got the end of a gesture, but not its DOWN.
+        assertEquals(listOf(Action.MOVE, Action.UP), b.received)
+    }
+    // endregion
 }
