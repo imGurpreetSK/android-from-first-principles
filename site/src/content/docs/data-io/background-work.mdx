@@ -52,6 +52,8 @@ drafted: ai
 edited_by: Gurpreet Singh
 ---
 
+import Snippet from '../../../components/Snippet.astro';
+
 ## The problem
 
 An app often has work that must finish after the user leaves the app, for example an upload or a sync. Kotlin coroutines and Java threads do asynchronous work. The system does not guarantee that asynchronous work finishes if the app leaves a valid lifecycle stage, for example the foreground[^background-tasks-async]. For work that must continue after the user leaves the app, Android has the task scheduling APIs: WorkManager and the platform JobScheduler. In most cases, use WorkManager[^background-tasks-scheduling].
@@ -62,6 +64,28 @@ A scheduler for this work must solve two problems:
 - **The process.** The work must also run after the app process dies. If an app process is in the cached state, the system can kill it when memory is low[^android-14-cached]. The [process death](/state-survival/process-death/) chapter shows how lmkd kills a process. If the list of jobs is in the memory of the process, the list dies with the process.
 
 This chapter builds a scheduler in the app process. Then it shows where the scheduler breaks, and how JobScheduler in `system_server` and WorkManager solve the two problems.
+
+## Build it naive
+
+The rebuild is a job scheduler in plain Kotlin, in the module `samples/background-work`. It uses no `android.*` types. Three stand-ins take the place of the platform.
+
+`FakeClock` counts time in minutes. A test moves the clock forward, and each timer runs at its time. Thus no test waits:
+
+<Snippet file="background-work/src/main/kotlin/Fakes.kt" region="clock" />
+
+`Device` stands for the phone. It has an idle flag, a charging flag and a counter of wakeups. A timer that goes off on an idle device must wake the device first:
+
+<Snippet file="background-work/src/main/kotlin/Fakes.kt" region="device" />
+
+`Process` stands for the app process. Its timers are in its memory, so they stop when the process dies:
+
+<Snippet file="background-work/src/main/kotlin/Fakes.kt" region="process" />
+
+`NaiveScheduler` keeps a list of jobs in the memory of the process. A job has a name, a run time and a charging constraint. `schedule` adds the job to the list and gives the job its own timer in the process. When a timer goes off, the scheduler wakes the device. Then it runs each job whose time has come, if the device satisfies the charging constraint of the job. A job with a charging constraint waits for the charger. The app calls `onDeviceChanged` when the charger connects, and the scheduler runs the job then:
+
+<Snippet file="background-work/src/main/kotlin/NaiveScheduler.kt" region="scheduler" />
+
+The normal tests of the module show that the scheduler runs each job at its time, in the order of the times. They also show that the scheduler holds a job with a charging constraint until the charger connects.
 
 [^background-tasks-async]: Background tasks overview, "Asynchronous work": [https://developer.android.com/develop/background-work/background-tasks#asynchronous-work](https://developer.android.com/develop/background-work/background-tasks#asynchronous-work)
 [^background-tasks-scheduling]: Background tasks overview, "Task scheduling APIs": [https://developer.android.com/develop/background-work/background-tasks#background-work](https://developer.android.com/develop/background-work/background-tasks#background-work)
