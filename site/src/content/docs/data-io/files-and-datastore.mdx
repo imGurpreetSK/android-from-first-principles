@@ -53,6 +53,28 @@ A simple store keeps a map in memory. After each change, it writes the whole map
 
 This chapter builds such a store and shows the two flaws. Then it shows how SharedPreferences, `AtomicFile` and DataStore write a file, and how DataStore keeps updates in sequence.
 
+## Build it naive
+
+The rebuild is a key-value store in plain Kotlin, in the module `samples/files-and-datastore`. It uses only `java.io`. The store keeps a map in memory. When you make a store, it loads the map from its file:
+
+<Snippet file="files-and-datastore/src/main/kotlin/NaiveKeyValueFile.kt" region="store" />
+
+The tests use two hooks of the store. `openOutput` makes the output stream of each write, so a test can give a stream that stops after some bytes. `afterRead` runs between the read and the write of an update, so a test can put a second update there with no threads.
+
+The file has one `key=value` line for each entry, and each line ends with a line break. `load` ignores a last line with no line break, because a write that did not end makes such a line:
+
+<Snippet file="files-and-datastore/src/main/kotlin/NaiveKeyValueFile.kt" region="load" />
+
+`put` changes the map, and then writes the whole map to the file. Each write replaces all the bytes of the file, and the file is the only copy of the data:
+
+<Snippet file="files-and-datastore/src/main/kotlin/NaiveKeyValueFile.kt" region="put" />
+
+`update` reads the old value, runs `afterRead`, and then puts the new value:
+
+<Snippet file="files-and-datastore/src/main/kotlin/NaiveKeyValueFile.kt" region="update" />
+
+The normal tests pass. A new store on the same file loads each key that `put` wrote. Two increments from 0 give 2.
+
 [^data-storage]: Data and file storage overview: [https://developer.android.com/training/data-storage](https://developer.android.com/training/data-storage)
 [^installd-113]: InstalldNativeService.cpp, line 113: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113)
 [^installd-859]: InstalldNativeService.cpp, line 859: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859)
