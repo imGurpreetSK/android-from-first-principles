@@ -204,7 +204,7 @@ Compose keeps a target too. It hit-tests the layout tree only for a pointer that
 2. In the Main pass, the event goes from the leaves up to the root. Most gestures consume events in this pass.
 3. In the Final pass, the event goes from the top to the leaves again. Thus a child can react to the consumption by its parent[^compose-propagation].
 
-A handler consumes a change, so that its parent does not react to it[^compose-consumption].
+A handler consumes a change, so that its parent knows not to react to it. Consumption does not stop the event. Each handler must check if a different handler consumed the change, and then ignore the change[^compose-consumption].
 
 </GoDeeper>
 
