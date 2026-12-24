@@ -9,4 +9,17 @@ class EqualWidthColumnTest {
         val column = equalWidthColumn(listOf(leaf(30, 10), leaf(50, 20)))
         assertEquals(Placeable(50, 30), column.measure(root))
     }
+
+    // region flaw
+    @Test
+    fun naiveLayout_measuresLeaf1024Times_whenTenColumnsMeasureTwice() {
+        val leaf = leaf(30, 10)
+        var tree: Node = leaf
+        repeat(10) { tree = equalWidthColumn(listOf(tree)) }
+        // One frame: the root gets one measure. Each column doubles the measures of the node below it.
+        tree.measure(root)
+        assertEquals(1, tree.measureCount)
+        assertEquals(1024, leaf.measureCount)
+    }
+    // endregion
 }
