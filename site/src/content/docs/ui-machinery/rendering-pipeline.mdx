@@ -73,8 +73,163 @@ The test passes, so the flaw occurs. The frame of VSYNC 0 ends at 20 ms. VSYNC 1
 
 The real `Choreographer` sees the same problem. If `doFrame` starts one frame interval or more after its VSYNC, it moves the frame time to the last VSYNC. If the delay is 30 or more frame intervals, it logs `Skipped N frames!  The application may be doing too much work on its main thread.`[^choreographer-1123] The limit 30 is the default value of the system property `debug.choreographer.skipwarning`[^choreographer-176].
 
+## The real thing
+
+### One render thread for each process
+
+`ThreadedRenderer` sends the render work to a render thread. A comment in the class gives the rule: the UI thread can block on the render thread, but the render thread must never block on the UI thread. `ThreadedRenderer` makes a `RenderProxy`, and the `RenderProxy` makes and manages a `CanvasContext` on the render thread[^threadedrenderer-48].
+
+`RenderThread::getInstance` makes one `RenderThread` object and starts it with the name `RenderThread`. Each later call returns the same object[^renderthread-175]. Thus a process has one render thread. If the process is not isolated, the render thread makes its own `Choreographer` and uses it as its VSYNC source[^renderthread-203]. Its loop waits for work and then runs the tasks of its queue[^renderthread-420].
+
+### The UI thread records
+
+A `RenderNode` holds a display list and a set of properties that change how the display list draws. By default, each `View` uses a `RenderNode`[^rendernode-41]. `beginRecording` returns a canvas. Each operation on that canvas goes into the display list of the node[^rendernode-467]. `endRecording` ends the record and marks the display list valid[^rendernode-510].
+
+In the draw step of a traversal, the UI thread calls `ThreadedRenderer.draw`. `draw` calls `updateRootDisplayList`[^threadedrenderer-827]. `updateRootDisplayList` updates the display lists of the view tree with `updateDisplayListIfDirty`[^threadedrenderer-721]. If the root node needs an update or has no display list, it also records the display list of the root node between `beginRecording` and `endRecording`[^threadedrenderer-769]. Then `draw` calls `syncAndDrawFrame` with the `FrameInfo` of the frame[^threadedrenderer-846].
+
+`syncAndDrawFrame` syncs the `RenderNode` tree to the render thread and asks for a frame. It calls the native method `nSyncAndDrawFrame` with the native proxy and the frame info[^hardwarerenderer-589].
+
+### DrawFrameTask hands the frame over
+
+In native code, `RenderProxy::syncAndDrawFrame` calls `DrawFrameTask::drawFrame`[^renderproxy-237]. `DrawFrameTask` holds the frame info from the UI thread and the sync result of the frame[^drawframetask-h-124].
+
+`drawFrame` records the time of the request (`mSyncQueued`) and calls `postAndWait`[^drawframetask-72]. `postAndWait` posts `run` to the queue of the render thread. Then the UI thread waits for a signal[^drawframetask-82].
+
+On the render thread, `run` calls `syncFrameState`[^drawframetask-89]. `syncFrameState` calls `CanvasContext::prepareTree`. A comment says that `syncFrameState` returns false if the render thread ran out of texture cache space[^drawframetask-169]. The return value decides when the UI thread continues:
+
+- If `syncFrameState` returns true, `run` signals the UI thread before the draw[^drawframetask-125]. Then `run` calls `CanvasContext::draw`[^drawframetask-140].
+- If not, `run` signals the UI thread after the draw[^drawframetask-159].
+
+`unblockUiThread` sends the signal[^drawframetask-219]. Thus the UI thread usually waits only for the sync. While the render thread draws frame N, the UI thread can record frame N + 1. The two threads do not make the work of one frame shorter. They split the work. If each part fits in one frame interval, a frame can start at each VSYNC.
+
+<GoDeeper title="the sync result">
+
+`DrawFrameTask.h` declares the flags of the sync result: `UIRedrawRequired`, `LostSurfaceRewardIfFound`, `ContextIsStopped` and `FrameDropped`[^drawframetask-h-50]. `syncFrameState` sets them. For example, if the context has no output target, it sets `LostSurfaceRewardIfFound`. If the frame skips its draw, it sets `FrameDropped`[^drawframetask-196].
+
+`drawFrame` returns the result to `ThreadedRenderer.draw`. If the result has `SYNC_LOST_SURFACE_REWARD_IF_FOUND`, `draw` asks for a relayout, so that the window gets a new surface. If the result has `SYNC_REDRAW_REQUESTED`, `draw` calls `invalidate` on `ViewRootImpl`[^threadedrenderer-848].
+
+</GoDeeper>
+
+### The render thread syncs and draws
+
+`prepareTree` copies the frame info of the UI thread into the frame info of the render thread. It sets `SyncQueued` and marks `SyncStart`[^canvascontext-544]. Then it prepares each `RenderNode` of the context[^canvascontext-560]. If the frame has no reason to skip, `prepareTree` reserves the next buffer of the surface. If the reserve fails, the render thread skips the frame with the reason `NoBuffer`[^canvascontext-605].
+
+`CanvasContext::draw` marks `IssueDrawCommandsStart`[^canvascontext-730]. It gives the draw commands to the render pipeline[^canvascontext-742]. Then it swaps the buffers[^canvascontext-787].
+
+The end of the frame has two paths:
+
+- If the context expects surface stats, the stats callback comes later. It sets `FrameCompleted` and `GpuCompleted` and gives the frame info to `JankTracker::finishFrame`[^canvascontext-1058][^canvascontext-1076].
+- If not, `draw` marks `FrameCompleted`, sets `GpuCompleted` to the same time and calls `finishFrame`[^canvascontext-885].
+
+### FrameInfo records each stage
+
+`FrameInfo` holds one value for each index of the enum `FrameInfoIndex`. Most indexes hold the timestamp of a stage of the frame, for example `IntendedVsync`, `Vsync`, `SyncStart`, `IssueDrawCommandsStart`, `FrameCompleted` and `GpuCompleted`. The index `FrameDeadline` holds the deadline of the frame[^frameinfo-36]. The first 14 values are the frame info of the UI thread[^frameinfo-33]. `syncAndDrawFrame` gives the frame info to native code[^hardwarerenderer-589], and `DrawFrameTask` has an array for these 14 values[^drawframetask-h-124].
+
+In `doFrame`, `Choreographer` gives the VSYNC time, the deadline of the preferred frame timeline and the frame interval to its frame info[^choreographer-1183]. Then it marks the start of the input, animation and traversal stages, and runs their callbacks[^choreographer-1201].
+
+### JankTracker finds the jank frames
+
+`finishFrame` reports the total time of each frame, from `IntendedVsync` to `FrameCompleted`[^jank-tracker-177]. Then it compares `GpuCompleted` with the deadline:
+
+- `JankTracker` keeps the time at which the next frame starts if no extra buffer waits in the queue. If a frame starts more than 0.1 frame interval before that time, `JankTracker` treats the frame as triple buffered, and it moves the deadline later[^jank-tracker-194]. A comment gives the reason: the queue holds enough buffers to hide one late frame.
+- If `GpuCompleted` is before the deadline, the frame is not janky. If `JankTracker` treats the frame as triple buffered, it counts the frame as `kHighInputLatency`[^jank-tracker-209].
+- Otherwise, `JankTracker` counts the frame as janky (`kMissedDeadline`)[^jank-tracker-218].
+
+For a janky frame only, `JankTracker` looks for the slow stages[^jank-tracker-234]. It has four comparisons. Each comparison measures the time between two indexes of `FrameInfo`[^jank-tracker-39]:
+
+| Comparison | From | To | Threshold |
+| --- | --- | --- | --- |
+| `kMissedVsync` | `IntendedVsync` | `Vsync` | 1 ns |
+| `kSlowUI` | `Vsync` | `SyncStart` | 0.5 × frame interval |
+| `kSlowSync` | `SyncStart` | `IssueDrawCommandsStart` | 0.2 × frame interval |
+| `kSlowRT` | `IssueDrawCommandsStart` | `FrameCompleted` | 0.75 × frame interval |
+
+`JankTracker` calculates the thresholds again if the frame interval changes[^jank-tracker-269]. It does not count a stage of 10 s or more. A comment says that such a delay is an ANR, not jank[^jank-tracker-63].
+
+Since Android 12, a frame is janky if its `GpuCompleted` time is at or after its `FrameDeadline`[^jank-tracker-12-201]. `JankTracker` also keeps the older count, as a legacy jank count[^jank-tracker-12-170].
+
+<GoDeeper title="buffer stuffing and Davey frames">
+
+`Choreographer.onWaitForBufferRelease` gets the time that the client waited for the release of a buffer. If that time is more than half a frame interval, it marks the buffer queue as stuffed[^choreographer-284]. Then the next `doFrame` can delay the frame. It asks for the next VSYNC and returns, to reduce the count of queued buffers[^choreographer-1096].
+
+If a janky frame takes 700 ms or more, `JankTracker` logs a `Davey! duration=…ms` line with each value of its frame info[^jank-tracker-243].
+
+</GoDeeper>
+
+### The app can read the data
+
+`ProfileData::dump` prints the counts: the total frames, the janky frames, the legacy janky frames, four percentiles of the frame time and a count for each jank type[^profiledata-112]. The names of the jank types are in a list in the same file, for example `Slow UI thread`[^profiledata-25]. `dumpsys gfxinfo` prints this data.
+
+`dumpsys gfxinfo` takes two options. `framestats` adds the frame info of the frames that `JankTracker` keeps. `reset` clears the data after the dump[^threadedrenderer-670]. `RenderProxy::dumpProfileInfo` runs the dump on the render thread[^renderproxy-355]. For `framestats`, `JankTracker::dumpFrames` prints a `---PROFILEDATA---` block. The block has one line of field names and then one line for each frame, with one value for each index of `FrameInfo`. It leaves out the frames with no `SyncStart`[^jank-tracker-302].
+
+The system property `debug.hwui.profile` turns on the profile of hardware rendering. Then `dumpsys gfxinfo` prints more data about the time of the last frames[^properties-80].
+
+In the app, `FrameMetrics` gives the durations of each frame. `GPU_DURATION` is the time of the frame on the GPU[^framemetrics-164]. `DEADLINE` is the time that the system gave the app for the frame. If `TOTAL_DURATION` is less than `DEADLINE`, the frame met its deadline[^framemetrics-172].
+
+Since Android 12, `FrameMetrics` gives `GPU_DURATION` and `DEADLINE`[^framemetrics-12-159].
+
+Since Android 12, `setFrameRate()` can change the refresh rate of the display also if the display does not support a seamless transition. A seamless transition has no visual interruption, for example no black screen[^android-12-refresh-rate].
+
 [^choreographer-1183]: Choreographer.java, lines 1183–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183)
 [^rendernode-41]: RenderNode.java, lines 41–56: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41)
 [^jank-tracker-209]: JankTracker.cpp, lines 209–217: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209)
 [^choreographer-1123]: Choreographer.java, lines 1123–1136: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1123](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1123)
 [^choreographer-176]: Choreographer.java, lines 176–179: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#176](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#176)
+[^threadedrenderer-48]: ThreadedRenderer.java, lines 48–57: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#48](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#48)
+[^renderthread-175]: RenderThread.cpp, lines 175–183: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderThread.cpp#175](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderThread.cpp#175)
+[^renderthread-203]: RenderThread.cpp, lines 203–219: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderThread.cpp#203](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderThread.cpp#203)
+[^renderthread-420]: RenderThread.cpp, lines 420–430: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderThread.cpp#420](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderThread.cpp#420)
+[^rendernode-467]: RenderNode.java, lines 467–493: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#467](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#467)
+[^rendernode-510]: RenderNode.java, lines 510–518: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#510](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#510)
+[^threadedrenderer-827]: ThreadedRenderer.java, lines 827–830: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#827](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#827)
+[^threadedrenderer-721]: ThreadedRenderer.java, lines 721–732: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#721](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#721)
+[^threadedrenderer-769]: ThreadedRenderer.java, lines 769–786: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#769](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#769)
+[^threadedrenderer-846]: ThreadedRenderer.java, lines 846–848: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#846](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#846)
+[^hardwarerenderer-589]: HardwareRenderer.java, lines 589–597: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/HardwareRenderer.java#589](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/HardwareRenderer.java#589)
+[^renderproxy-237]: RenderProxy.cpp, lines 237–238: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderProxy.cpp#237](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderProxy.cpp#237)
+[^drawframetask-h-124]: DrawFrameTask.h, lines 124–127: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.h#124](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.h#124)
+[^drawframetask-72]: DrawFrameTask.cpp, lines 72–80: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#72](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#72)
+[^drawframetask-82]: DrawFrameTask.cpp, lines 82–87: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#82](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#82)
+[^drawframetask-89]: DrawFrameTask.cpp, lines 89–114: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#89](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#89)
+[^drawframetask-169]: DrawFrameTask.cpp, lines 169–216: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#169](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#169)
+[^drawframetask-125]: DrawFrameTask.cpp, lines 125–127: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#125](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#125)
+[^drawframetask-140]: DrawFrameTask.cpp, lines 140–141: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#140](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#140)
+[^drawframetask-159]: DrawFrameTask.cpp, lines 159–161: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#159](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#159)
+[^drawframetask-219]: DrawFrameTask.cpp, lines 219–222: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#219](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#219)
+[^drawframetask-h-50]: DrawFrameTask.h, lines 50–58: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.h#50](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.h#50)
+[^drawframetask-196]: DrawFrameTask.cpp, lines 196–214: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#196](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/DrawFrameTask.cpp#196)
+[^threadedrenderer-848]: ThreadedRenderer.java, lines 848–858: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#848](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#848)
+[^canvascontext-544]: CanvasContext.cpp, lines 544–546: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#544](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#544)
+[^canvascontext-560]: CanvasContext.cpp, lines 560–567: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#560](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#560)
+[^canvascontext-605]: CanvasContext.cpp, lines 605–616: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#605](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#605)
+[^canvascontext-730]: CanvasContext.cpp, line 730: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#730](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#730)
+[^canvascontext-742]: CanvasContext.cpp, lines 742–744: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#742](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#742)
+[^canvascontext-787]: CanvasContext.cpp, lines 787–788: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#787](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#787)
+[^canvascontext-1058]: CanvasContext.cpp, lines 1058–1061: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#1058](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#1058)
+[^canvascontext-1076]: CanvasContext.cpp, lines 1076–1077: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#1076](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#1076)
+[^canvascontext-885]: CanvasContext.cpp, lines 885–911: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#885](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/CanvasContext.cpp#885)
+[^frameinfo-36]: FrameInfo.h, lines 36–74: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/FrameInfo.h#36](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/FrameInfo.h#36)
+[^frameinfo-33]: FrameInfo.h, lines 33–34: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/FrameInfo.h#33](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/FrameInfo.h#33)
+[^choreographer-1201]: Choreographer.java, lines 1201–1211: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1201](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1201)
+[^jank-tracker-177]: JankTracker.cpp, lines 177–185: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#177](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#177)
+[^jank-tracker-194]: JankTracker.cpp, lines 194–207: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#194](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#194)
+[^jank-tracker-218]: JankTracker.cpp, lines 218–222: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#218](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#218)
+[^jank-tracker-234]: JankTracker.cpp, lines 234–241: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#234](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#234)
+[^jank-tracker-39]: JankTracker.cpp, lines 39–61: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#39](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#39)
+[^jank-tracker-269]: JankTracker.cpp, lines 269–277: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#269](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#269)
+[^jank-tracker-63]: JankTracker.cpp, lines 63–65: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#63](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#63)
+[^jank-tracker-12-201]: JankTracker.cpp at android-12.0.0_r1, lines 201–214: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/libs/hwui/JankTracker.cpp#201](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/libs/hwui/JankTracker.cpp#201)
+[^jank-tracker-12-170]: JankTracker.cpp at android-12.0.0_r1, line 170: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/libs/hwui/JankTracker.cpp#170](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/libs/hwui/JankTracker.cpp#170)
+[^choreographer-284]: Choreographer.java, lines 284–294: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#284](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#284)
+[^choreographer-1096]: Choreographer.java, lines 1096–1101: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1096](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1096)
+[^jank-tracker-243]: JankTracker.cpp, lines 243–254: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#243](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#243)
+[^profiledata-112]: ProfileData.cpp, lines 112–143: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/ProfileData.cpp#112](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/ProfileData.cpp#112)
+[^profiledata-25]: ProfileData.cpp, lines 25–28: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/ProfileData.cpp#25](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/ProfileData.cpp#25)
+[^threadedrenderer-670]: ThreadedRenderer.java, lines 670–692: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#670](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ThreadedRenderer.java#670)
+[^renderproxy-355]: RenderProxy.cpp, lines 355–369: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderProxy.cpp#355](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/renderthread/RenderProxy.cpp#355)
+[^jank-tracker-302]: JankTracker.cpp, lines 302–321: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#302](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#302)
+[^properties-80]: Properties.h, lines 80–93: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/Properties.h#80](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/Properties.h#80)
+[^framemetrics-164]: FrameMetrics.java, lines 164–170: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/FrameMetrics.java#164](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/FrameMetrics.java#164)
+[^framemetrics-172]: FrameMetrics.java, lines 172–180: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/FrameMetrics.java#172](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/FrameMetrics.java#172)
+[^framemetrics-12-159]: FrameMetrics.java at android-12.0.0_r1, lines 159–175: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/core/java/android/view/FrameMetrics.java#159](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/core/java/android/view/FrameMetrics.java#159)
+[^android-12-refresh-rate]: Android 12 behavior changes, "Improved refresh rate switching": [https://developer.android.com/about/versions/12/behavior-changes-all#refresh-rate](https://developer.android.com/about/versions/12/behavior-changes-all#refresh-rate)
