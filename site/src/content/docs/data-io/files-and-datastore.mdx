@@ -132,7 +132,7 @@ If the write throws an `IOException` or an `XmlPullParserException`, `writeToFil
 
 <GoDeeper title="QueuedWork and the finishers of apply()">
 
-`apply()` adds a finisher to `QueuedWork`: a `Runnable` that waits until the disk write ends[^spi-485]. `QueuedWork` runs the queued writes on its own thread, `queued-work-looper`[^queuedwork-106][^queuedwork-251]. `waitToFinish()` removes the messages of that thread from its queue, and runs the queued writes on the thread that calls it. Then it runs each finisher[^queuedwork-188]. On the main thread, this call returns only after each `apply()` write is on disk.
+`apply()` adds a finisher to `QueuedWork`: a `Runnable` that waits until the disk write ends[^spi-485]. `QueuedWork` runs the queued writes on its own thread, `queued-work-looper`[^queuedwork-106][^queuedwork-251]. `waitToFinish()` removes the messages of that thread from its queue, and runs the queued writes on the thread that calls it. Then it runs each finisher[^queuedwork-188]. On the main thread, this call returns only after each `apply()` write ends.
 
 </GoDeeper>
 
