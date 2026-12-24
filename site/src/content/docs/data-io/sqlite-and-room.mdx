@@ -155,6 +155,106 @@ flowchart LR
   ver --> flow["The DAO Flow runs its query again"]
 ```
 
+## Try it
+
+### 1. Fix the rebuild
+
+Change `NaiveStore` so that an insert in a transaction does not call the observers. Keep a set of the changed table names. In `insert`, if a transaction is open, add the table name to the set. Otherwise, call the observers at once. In `commit`, call the observers of each table in the set, and then clear the set. In `rollback`, clear the set. This is the idea of Room: the triggers mark the changed tables, and the refresh runs after the transaction ends. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :sqlite-and-room:test
+```
+
+The breaking test fails, because the observer no longer sees the row `draft`. The other tests pass. The Gradle output includes these lines:
+
+```
+NaiveStoreTest > naiveStore_emitsUncommittedRow_whenTransactionRollsBack() FAILED
+    org.opentest4j.AssertionFailedError at NaiveStoreTest.kt:57
+
+5 tests completed, 1 failed
+```
+
+### 2. List the files of the database
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `sqliteAndRoom` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installSqliteAndRoomRelease
+```
+
+Start the app:
+
+```sh
+adb shell am start -n io.github.imgurpreetsk.afp.launchapp.sqliteAndRoom/io.github.imgurpreetsk.afp.launchapp.SqliteActivity
+```
+
+The Activity opens `notes.db` with `SQLiteOpenHelper`. It turns on WAL before the open, inserts one row and keeps the database open. Keep the app in the foreground while you run the prompts.
+
+Run `adb root`, and list the database directory of the app:
+
+```sh
+adb root
+adb shell ls -l /data/data/io.github.imgurpreetsk.afp.launchapp.sqliteAndRoom/databases/
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+total …
+-rw-rw---- 1 … … … … … notes.db
+…          1 … … … … … notes.db-shm
+…          1 … … … … … notes.db-wal
+```
+
+- `notes.db` has the mode `-rw-rw----`. After the open, `SQLiteOpenHelper` sets the permissions of the file to read and write for the user and the group[^openhelper-387][^openhelper-456].
+- `notes.db-wal` is the WAL file. The platform looks for the WAL file at the path of the database with the suffix `-wal`[^conn-405].
+
+### 3. Read the pool and the SQLite version
+
+Dump the connection pool of the database:
+
+```sh
+adb shell dumpsys dbinfo io.github.imgurpreetsk.afp.launchapp.sqliteAndRoom
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+Connection pool for …/databases/notes.db:
+  Open: true
+  Max connections: 4
+  …
+  Configuration: openFlags=…, isLegacyCompatibilityWalEnabled=…, journalMode=WAL, syncMode=NORMAL
+  …
+  Available primary connection:
+    Connection #…:
+      isPrimaryConnection: true
+      activeConfiguration: journalMode=WAL syncMode=NORMAL
+      …
+      Most recently executed operations:
+        …
+```
+
+- `Max connections` is the size of the pool. In WAL mode, it is the WAL connection pool size, 4 in AOSP[^pool-1079][^configxml-2622].
+- The `Configuration` line shows the resolved journal mode and sync mode[^pool-1173]. The app turned on WAL and set no sync mode, so the sync mode is the WAL sync mode, `NORMAL`[^config-283][^configxml-2622].
+- Each connection shows if it is the primary connection, its active journal mode and sync mode, and its most recent operations[^conn-1350][^conn-1394].
+
+Read the log of the app:
+
+```sh
+adb logcat -d -s SqliteRoom
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I SqliteRoom: sqlite_version …
+… I SqliteRoom: journal_mode wal
+```
+
+The first line shows the SQLite version of the system image. The `android-17.0.0_r1` build has SQLite 3.50.6[^libsqlite3-1]. The second line shows that the connection uses WAL.
+
 [^openhelper-406]: SQLiteOpenHelper.java, lines 406–440: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406)
 [^db-1363]: SQLiteDatabase.java, lines 1363–1374: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363)
 [^room-releases]: Room releases, "Version 2.8.5": [https://developer.android.com/jetpack/androidx/releases/room#2.8.5](https://developer.android.com/jetpack/androidx/releases/room#2.8.5)
@@ -209,3 +309,9 @@ flowchart LR
 [^buildid-21]: build_id.mk, line 21: [https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/core/build_id.mk#21](https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/core/build_id.mk#21)
 [^cp2a-1]: cp2a.textproto, lines 1–3: [https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/release_configs/cp2a.textproto#1](https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/release_configs/cp2a.textproto#1)
 [^libsqlite3-1]: RELEASE_PACKAGE_LIBSQLITE3.textproto, lines 1–3: [https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/flag_values/cp1a/RELEASE_PACKAGE_LIBSQLITE3.textproto#1](https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/flag_values/cp1a/RELEASE_PACKAGE_LIBSQLITE3.textproto#1)
+[^openhelper-387]: SQLiteOpenHelper.java, lines 387–392: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#387](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#387)
+[^openhelper-456]: SQLiteOpenHelper.java, lines 456–459: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#456](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#456)
+[^conn-405]: SQLiteConnection.java, line 405: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#405](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#405)
+[^pool-1173]: SQLiteConnectionPool.java, lines 1173–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnectionPool.java#1173](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnectionPool.java#1173)
+[^conn-1350]: SQLiteConnection.java, lines 1350–1360: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1350](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1350)
+[^conn-1394]: SQLiteConnection.java, lines 1394–1397: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1394](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1394)
