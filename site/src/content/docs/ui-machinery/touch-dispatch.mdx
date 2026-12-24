@@ -128,7 +128,7 @@ Since Android 17, for all apps, if an app requests pointer capture and the user 
 
 ### Each window gets an input channel
 
-For each window, `WindowState.openInputChannel` asks the input manager for a new input channel. The window manager keeps the token of the channel, and maps the token to the window[^windowstate-2680]. InputDispatcher makes a pair of channels. It keeps the server end in a new connection and returns the client end[^inputdispatcher-6431]. Each end of the pair is a Unix domain socket of type `SOCK_SEQPACKET`[^inputtransport-359]. Each socket has a send buffer and a receive buffer of 32 KB[^inputtransport-97][^inputtransport-359].
+For each window, `WindowState.openInputChannel` asks the input manager for a new input channel. The window manager keeps the token of the channel, and maps the token to the window[^windowstate-2680]. InputDispatcher makes a pair of channels. It keeps the server end in a new connection and returns the client end[^inputdispatcher-6431]. Each end of the pair is a Unix domain socket of type `SOCK_SEQPACKET`[^inputtransport-359]. `openInputChannelPair` requests a send buffer and a receive buffer of 32 KB for each socket with `setsockopt`[^inputtransport-97][^inputtransport-359].
 
 ViewRootImpl gives an `InputChannel` to `addToDisplayAsUser` when it adds the window[^viewrootimpl-1784]. Then it wraps the channel in a `WindowInputEventReceiver` on the Looper of the current thread[^viewrootimpl-1893].
 
