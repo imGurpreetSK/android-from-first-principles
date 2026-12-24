@@ -160,7 +160,7 @@ A parent can call `measure()` on a child more than one time. For example, a pare
 
 <GoDeeper title="The measure cache">
 
-`measure()` keeps a measure cache. The key is the two specs together in a `long`[^view-28798]. If the view has no `PFLAG_FORCE_LAYOUT` and a spec changed, `measure()` looks for the specs in the cache before it calls `onMeasure()`. A hit sets the measured size from the cache and does not call `onMeasure()`. It sets `PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT`[^view-28821]. Then `layout()` calls `onMeasure()` with the old specs before it sets the frame[^view-26041]. `requestLayout()` clears the cache[^view-28730].
+`measure()` keeps a measure cache. The key is the two specs together in a `long`[^view-28798]. If the view has no `PFLAG_FORCE_LAYOUT` and a spec changed, `measure()` looks for the specs in the cache before it calls `onMeasure()`. A hit sets the measured size from the cache and does not call `onMeasure()`. It sets `PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT`[^view-28821]. Then `layout()` calls `onMeasure()` with the specs of the last `measure()` call before it sets the frame[^view-26041][^view-28864]. `requestLayout()` clears the cache[^view-28730].
 
 </GoDeeper>
 
@@ -319,6 +319,7 @@ View Hierarchy:
 [^view-28798]: View.java, line 28798: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28798](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28798)
 [^view-28821]: View.java, lines 28821–28850: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28821](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28821)
 [^view-26041]: View.java, lines 26041–26050: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26041](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26041)
+[^view-28864]: View.java, lines 28864–28865: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28864](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28864)
 [^view-28730]: View.java, line 28730: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28730](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28730)
 [^view-28732]: View.java, lines 28732–28742: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28732](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28732)
 [^viewrootimpl-5519]: ViewRootImpl.java, lines 5519–5526: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5519](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5519)
