@@ -22,6 +22,7 @@ edited_by: Gurpreet Singh
 ---
 
 import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
 
 ## The problem
 
@@ -119,6 +120,72 @@ The test passes, so the flaw occurs. After the frame, the text has the new text,
 
 The real `View` has the same two rules. `requestLayout()` calls the parent only if the parent has no request[^view-28744]. `layout()` clears the force-layout flag after `onLayout()`[^view-26057][^view-26092]. Without more code, a real app would lose the same request.
 
+## The real thing
+
+### The root of the tree
+
+`ViewRootImpl` is the parent of the root view of a window. It makes itself the parent with `assignParent(this)`[^viewrootimpl-1905]. Its `requestLayout()` sets `mLayoutRequested` and calls `scheduleTraversals()`. Its `isLayoutRequested()` returns `mLayoutRequested`[^viewrootimpl-2842]. `scheduleTraversals()` posts one traversal callback to `Choreographer`, also if more requests come before the frame[^viewrootimpl-3307]. The chapter [Choreographer & the first frame](/launch-path/first-frame/) follows this callback to `performTraversals()`.
+
+`performTraversals()` measures the tree with `measureHierarchy()`[^viewrootimpl-4099]. Then it clears `mLayoutRequested`. A comment in the code gives the reason: a request in the rest of the method then gets a new layout pass[^viewrootimpl-4145]. Then `performTraversals()` calls `performLayout()`[^viewrootimpl-4634] and `performDraw()`[^viewrootimpl-4903].
+
+`measureHierarchy()` gets the root specs from `getRootMeasureSpec()` and calls `performMeasure()`[^viewrootimpl-3678]. `performMeasure()` calls `measure()` on the root view[^viewrootimpl-5472]. If a dimension of the window is `MATCH_PARENT`, the root spec of that dimension is `EXACTLY` with the window size. If the dimension is `WRAP_CONTENT`, the spec is `AT_MOST` with the window size[^viewrootimpl-5704].
+
+Since Android 15, an app that targets API level 35 or higher is edge-to-edge by default. The content draws behind the system navigation bar, unless the app applies insets[^android-15-edge]. Since Android 16, an app that targets API level 36 or higher cannot opt out with `windowOptOutEdgeToEdgeEnforcement`[^android-16-edge].
+
+### Specs from parent to child
+
+The rebuild gives a child `AT_MOST` specs. A real `ViewGroup` makes the spec of a child with `getChildMeasureSpec()`. The method compares the spec of the parent with the size that the `LayoutParams` of the child asks for[^viewgroup-7191]:
+
+| Spec of the parent | Child asks for a fixed size | Child asks for `MATCH_PARENT` | Child asks for `WRAP_CONTENT` |
+| --- | --- | --- | --- |
+| `EXACTLY` | `EXACTLY`, the fixed size | `EXACTLY`, the parent size | `AT_MOST`, the parent size |
+| `AT_MOST` | `EXACTLY`, the fixed size | `AT_MOST`, the parent size | `AT_MOST`, the parent size |
+| `UNSPECIFIED` | `EXACTLY`, the fixed size | `UNSPECIFIED`, the parent size | `UNSPECIFIED`, the parent size |
+
+The parent size is the size of the parent spec minus the padding, and never less than 0[^viewgroup-7195]. `measureChildWithMargins()` also subtracts the margins of the child[^viewgroup-7157]. Thus `FakeFrame` acts as a parent with an `EXACTLY` spec and a child with `WRAP_CONTENT`.
+
+A parent can call `measure()` on a child more than one time. For example, a parent can measure its children with no limit first, and then measure them again with limits[^draws-measure].
+
+<GoDeeper title="FrameLayout measures some children two times">
+
+`FrameLayout.onMeasure()` measures each child that is not `GONE`. After a call to `setMeasureAllChildren(true)`, it also measures each `GONE` child. It adds its padding to the size of its largest child, and it resolves this size against its own specs[^framelayout-179]. If a spec of the `FrameLayout` is not `EXACTLY`, and more than one measured child has `MATCH_PARENT`, it measures those children a second time. Each `MATCH_PARENT` dimension then gets an `EXACTLY` spec: the measured size of the `FrameLayout`, minus its padding and the margins of the child[^framelayout-229]. `onLayout()` puts each child at a position from its gravity and its margins. The default gravity is top and start[^framelayout-269][^framelayout-60].
+
+</GoDeeper>
+
+### measure() and layout()
+
+`View.measure()` calls `onMeasure()` if the view has the `PFLAG_FORCE_LAYOUT` flag. It also calls `onMeasure()` if a spec changed, with one exception: both new specs are `EXACTLY`, and the measured size already equals them[^view-28801]. For an app that targets API level 23 or lower, the exception does not apply[^view-6042]. If `onMeasure()` did not call `setMeasuredDimension()`, `measure()` throws an `IllegalStateException`. Then `measure()` sets `PFLAG_LAYOUT_REQUIRED`[^view-28854]. The rebuild uses the same two flags, but it has no exception for `EXACTLY` specs.
+
+`View.layout()` sets the frame of the view. It calls `onLayout()` if the frame changed or the view has `PFLAG_LAYOUT_REQUIRED`[^view-26057]. Then it clears `PFLAG_LAYOUT_REQUIRED`[^view-26077] and `PFLAG_FORCE_LAYOUT`[^view-26092].
+
+<GoDeeper title="The measure cache">
+
+`measure()` keeps a measure cache. The key is the two specs together in a `long`[^view-28798]. If the view has no `PFLAG_FORCE_LAYOUT` and a spec changed, `measure()` looks for the specs in the cache before it calls `onMeasure()`. A hit sets the measured size from the cache and does not call `onMeasure()`. It sets `PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT`[^view-28821]. Then `layout()` calls `onMeasure()` with the old specs before it sets the frame[^view-26041]. `requestLayout()` clears the cache[^view-28730].
+
+</GoDeeper>
+
+### requestLayout() during layout
+
+`View.requestLayout()` sets `PFLAG_FORCE_LAYOUT` and `PFLAG_INVALIDATED`. It calls the parent only if the parent has no request[^view-28744], as the rebuild does. Before this, it checks the root. If `ViewRootImpl` is in a layout pass, the view calls `requestLayoutDuringLayout()`. Only the view that starts the request does this check, not its parents[^view-28732]. This call is the fix for the flaw of the rebuild.
+
+`requestLayoutDuringLayout()` adds the view to `mLayoutRequesters`[^viewrootimpl-5519]. `performLayout()` sets `mInLayout` and lays out the root view. Then it clears `mInLayout`[^viewrootimpl-5538]. If the list has views, `performLayout()` calls `getValidLayoutRequesters()`[^viewrootimpl-5557]. This method keeps each view that still has `PFLAG_FORCE_LAYOUT` and is not in a `GONE` subtree. It clears `PFLAG_FORCE_LAYOUT` on each view of the list and on its parents, up to the first view with no flag[^viewrootimpl-5625]. So no stale flag stops a request. For each view that it kept, `performLayout()` logs a warning and calls `requestLayout()` on the view again. Then it runs `measureHierarchy()` and `layout()` on the root view a second time, in the same frame[^viewrootimpl-5569]. The warning has this text[^viewrootimpl-5575]:
+
+```
+requestLayout() improperly called by <view> during layout: running second layout pass
+```
+
+During the second pass, `ViewRootImpl.requestLayout()` does nothing[^viewrootimpl-2842], and `requestLayoutDuringLayout()` stops each new request[^viewrootimpl-5527]. After the second pass, `performLayout()` posts these requests to the next frame[^viewrootimpl-5586]. A comment in the code gives the reason: this prevents an infinite loop of layout passes[^viewrootimpl-5497].
+
+Compare this with the breaking test. The text is the requester. The fix clears the flags of the text and the frame, sends the request of the text up again, and measures the text with "Hello" in a second pass. Prompt 1 of "Try it" adds this fix to the rebuild.
+
+### Draw
+
+The layout passes do not draw. A view that only looks different calls `invalidate()`. `invalidate()` sets `PFLAG_DIRTY` and `PFLAG_INVALIDATED` on the view, and sends the damage to its parent with `invalidateChild()`[^view-21453]. With hardware acceleration, `ViewGroup.invalidateChild()` calls `onDescendantInvalidated()`[^viewgroup-6244]. This path only sets dirty flags up the tree. It sends no damage rectangles, because the render thread computes the damage[^viewgroup-6201]. At the top, `ViewRootImpl` calls its own `invalidate()`. If no draw is already due, this call schedules a traversal[^viewrootimpl-2856].
+
+With hardware acceleration, each view records its draw commands in a display list. `updateDisplayListIfDirty()` records a new display list only if the view has none, or if the view must record again. Otherwise, it keeps the display list and calls `dispatchGetDisplayList()`, so that the children can record again[^view-24313]. A child must record again only if it has `PFLAG_INVALIDATED`[^viewgroup-4686]. Thus `invalidate()` on one view records again only that view. `requestLayout()` also sets `PFLAG_INVALIDATED`[^view-28744].
+
+To record, `View.draw()` runs numbered steps. The main steps are the background, the content (`onDraw()`), the children (`dispatchDraw()`) and the decorations, for example the scrollbars[^view-25497].
+
 [^draws]: How Android draws views: [https://developer.android.com/guide/topics/ui/how-android-draws](https://developer.android.com/guide/topics/ui/how-android-draws)
 [^draws-layout]: How Android draws views, "Initiate a layout pass": [https://developer.android.com/guide/topics/ui/how-android-draws#layout](https://developer.android.com/guide/topics/ui/how-android-draws#layout)
 [^draws-measure]: How Android draws views, "Initiate a measure pass": [https://developer.android.com/guide/topics/ui/how-android-draws#measure](https://developer.android.com/guide/topics/ui/how-android-draws#measure)
@@ -126,3 +193,47 @@ The real `View` has the same two rules. `requestLayout()` calls the parent only 
 [^view-28744]: View.java, lines 28744–28749: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28744](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28744)
 [^view-26057]: View.java, lines 26057–26064: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26057](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26057)
 [^view-26092]: View.java, line 26092: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26092](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26092)
+[^viewrootimpl-1905]: ViewRootImpl.java, line 1905: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1905](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1905)
+[^viewrootimpl-2842]: ViewRootImpl.java, lines 2842–2853: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#2842](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#2842)
+[^viewrootimpl-3307]: ViewRootImpl.java, lines 3307–3335: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#3307](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#3307)
+[^viewrootimpl-4099]: ViewRootImpl.java, lines 4099–4100: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4099](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4099)
+[^viewrootimpl-4145]: ViewRootImpl.java, lines 4145–4150: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4145)
+[^viewrootimpl-4634]: ViewRootImpl.java, lines 4634–4638: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4634](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4634)
+[^viewrootimpl-4903]: ViewRootImpl.java, line 4903: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4903](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#4903)
+[^viewrootimpl-3678]: ViewRootImpl.java, lines 3678–3685: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#3678](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#3678)
+[^viewrootimpl-5472]: ViewRootImpl.java, lines 5472–5485: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5472](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5472)
+[^viewrootimpl-5704]: ViewRootImpl.java, lines 5704–5723: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5704](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5704)
+[^android-15-edge]: Android 15 behavior changes, "Edge-to-edge enforcement": [https://developer.android.com/about/versions/15/behavior-changes-15#edge-to-edge](https://developer.android.com/about/versions/15/behavior-changes-15#edge-to-edge)
+[^android-16-edge]: Android 16 behavior changes, "Edge to edge opt-out going away": [https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge](https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge)
+[^viewgroup-7191]: ViewGroup.java, lines 7191–7258: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#7191](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#7191)
+[^viewgroup-7195]: ViewGroup.java, line 7195: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#7195](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#7195)
+[^viewgroup-7157]: ViewGroup.java, lines 7157–7170: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#7157](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#7157)
+[^framelayout-179]: FrameLayout.java, lines 179–227: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#179](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#179)
+[^framelayout-229]: FrameLayout.java, lines 229–265: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#229](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#229)
+[^framelayout-269]: FrameLayout.java, lines 269–335: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#269](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#269)
+[^framelayout-60]: FrameLayout.java, line 60: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#60](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/widget/FrameLayout.java#60)
+[^view-28801]: View.java, lines 28801–28815: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28801](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28801)
+[^view-6042]: View.java, line 6042: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#6042](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#6042)
+[^view-28854]: View.java, lines 28854–28861: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28854](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28854)
+[^view-26077]: View.java, line 26077: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26077](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26077)
+[^view-28798]: View.java, line 28798: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28798](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28798)
+[^view-28821]: View.java, lines 28821–28850: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28821](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28821)
+[^view-26041]: View.java, lines 26041–26050: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26041](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26041)
+[^view-28730]: View.java, line 28730: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28730](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28730)
+[^view-28732]: View.java, lines 28732–28742: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28732](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28732)
+[^viewrootimpl-5519]: ViewRootImpl.java, lines 5519–5526: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5519](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5519)
+[^viewrootimpl-5538]: ViewRootImpl.java, lines 5538–5556: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5538](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5538)
+[^viewrootimpl-5557]: ViewRootImpl.java, lines 5557–5564: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5557](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5557)
+[^viewrootimpl-5625]: ViewRootImpl.java, lines 5625–5674: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5625](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5625)
+[^viewrootimpl-5569]: ViewRootImpl.java, lines 5569–5582: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5569](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5569)
+[^viewrootimpl-5575]: ViewRootImpl.java, lines 5575–5576: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5575](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5575)
+[^viewrootimpl-5527]: ViewRootImpl.java, lines 5527–5535: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5527](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5527)
+[^viewrootimpl-5586]: ViewRootImpl.java, lines 5586–5603: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5586](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5586)
+[^viewrootimpl-5497]: ViewRootImpl.java, lines 5497–5509: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5497](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#5497)
+[^view-21453]: View.java, lines 21453–21491: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#21453](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#21453)
+[^viewgroup-6244]: ViewGroup.java, lines 6244–6250: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#6244](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#6244)
+[^viewgroup-6201]: ViewGroup.java, lines 6201–6232: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#6201](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#6201)
+[^viewrootimpl-2856]: ViewRootImpl.java, lines 2856–2869: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#2856](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#2856)
+[^view-24313]: View.java, lines 24313–24339: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#24313](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#24313)
+[^viewgroup-4686]: ViewGroup.java, lines 4686–4691: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4686](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4686)
+[^view-25497]: View.java, lines 25497–25508: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#25497](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#25497)
