@@ -60,3 +60,24 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app sends most of its HTTP requests to a small set of hosts. Before the first byte of a request goes to a server, the client must do three steps. It resolves the host name to IP addresses with a DNS lookup[^routeselector-226]. It does a TCP handshake and, if necessary, a TLS handshake[^connectplan-51]. If each request does these three steps again, each request waits for them. The KDoc of `OkHttpClient` gives the fix: reuse connections and threads, because reuse reduces latency and saves memory[^okhttpclient-56].
+
+A request also needs work before and after the network: default headers, cookies, redirects and retries. If each call site of the app does this work, each call site repeats it. OkHttp puts each step in an interceptor, and it runs the interceptors of a call as one chain[^realcall-210]. Retrofit adds one more layer on top. It turns a call of a Kotlin or Java interface method into an OkHttp call[^retrofit-157][^okhttpcall-210].
+
+Under OkHttp, the platform adds two rules that the app process gets when it starts. The main thread must not use the network[^activitythread-8132][^strictmode-1592]. Since Android 9 (API level 28), cleartext HTTP is off by default[^security-config-cleartext].
+
+[^routeselector-226]: RouteSelector.kt, lines 226–228: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228)
+[^connectplan-51]: ConnectPlan.kt, lines 51–57: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57)
+[^okhttpclient-56]: OkHttpClient.kt, lines 56–61: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61)
+[^realcall-210]: RealCall.kt, lines 210–221: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L210-L221](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L210-L221)
+[^retrofit-157]: Retrofit.java, lines 157–179: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L157-L179](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L157-L179)
+[^okhttpcall-210]: OkHttpCall.java, lines 210–211: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/OkHttpCall.java#L210-L211](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/OkHttpCall.java#L210-L211)
+[^activitythread-8132]: ActivityThread.java, line 8132: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8132](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8132)
+[^strictmode-1592]: StrictMode.java, lines 1592–1601: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1592](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1592)
+[^security-config-cleartext]: Network security configuration, "Cleartext traffic": [https://developer.android.com/privacy-and-security/security-config#CleartextTraffic](https://developer.android.com/privacy-and-security/security-config#CleartextTraffic)
