@@ -47,6 +47,7 @@ edited_by: Gurpreet Singh
 ---
 
 import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
 
 ## The problem
 
@@ -100,6 +101,24 @@ The last part of the rebuild is a column that makes each child as wide as the wi
 
 With two children of 30 x 10 and 50 x 20, the column is 50 x 30. Nothing in the rebuild stops the second measure.
 
+## Where it breaks
+
+The breaking test puts ten columns in a stack over one leaf. It measures the root one time:
+
+<Snippet file="compose-layout/src/test/kotlin/EqualWidthColumnTest.kt" region="flaw" />
+
+The root gets 1 measure. Each column measures its child two times. Each of these measures makes the child column measure its own child two times. So each level doubles the count. The leaf gets 2<sup>10</sup> = 1024 measures. The test passes, so the flaw occurs.
+
+One level more doubles the count again: N levels give 2<sup>N</sup> measures of the leaf. The Compose docs name this cost: if a pass visits each node more than one time, the time grows exponentially[^phases-layout].
+
+Compose does not allow this flaw. The docs of `Measurable` say: "A [Measurable] can only be measured once inside a layout pass"[^measurable-25]. "The real thing" shows the check that enforces this rule.
+
+<GoDeeper title="MultiMeasureLayout, the exception">
+
+`MultiMeasureLayout` is a deprecated composable. Its deprecation message says that the API "is unsafe for UI performance at scale" and that wrong use "will lead to exponential performance issues"[^layout-234]. It sets `canMultiMeasure` to true on its node[^layout-252]. In `remeasure`, a node sets its own `canMultiMeasure` to true if the `canMultiMeasure` of its parent is true[^measurepassdelegate-498]. The measure-twice check allows a second measure only if `canMultiMeasure` is true[^measurepassdelegate-533].
+
+</GoDeeper>
+
 [^phases-composition]: Compose phases, "Composition": [https://developer.android.com/develop/ui/compose/phases#composition](https://developer.android.com/develop/ui/compose/phases#composition)
 [^phases-layout]: Compose phases, "Layout": [https://developer.android.com/develop/ui/compose/phases#layout](https://developer.android.com/develop/ui/compose/phases#layout)
 [^constraints-modifiers-ui]: Constraints and modifier order, "Modifiers in the UI tree": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui)
@@ -113,3 +132,7 @@ With two children of 30 x 10 and 50 x 20, the column is 50 x 30. Nothing in the 
 [^measurepolicy-58]: MeasurePolicy.kt, lines 58–91: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt#58](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt#58)
 [^padding-451]: Padding.kt, lines 451–470: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#451](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#451)
 [^size-846]: Size.kt, lines 846–888: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#846](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#846)
+[^layout-234]: Layout.kt, lines 234–238: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#234](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#234)
+[^layout-252]: Layout.kt, line 252: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#252](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#252)
+[^measurepassdelegate-498]: MeasurePassDelegate.kt, lines 498–500: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#498](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#498)
+[^measurepassdelegate-533]: MeasurePassDelegate.kt, lines 533–556: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#533](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#533)
