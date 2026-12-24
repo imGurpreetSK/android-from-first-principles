@@ -224,6 +224,156 @@ flowchart LR
   F --> G["onStartJob: WorkManager runs the Worker"]
 ```
 
+## Try it
+
+### 1. Put the wakeups of an idle device into one window
+
+Give the rebuild the idea of Doze. Change `NaiveScheduler`:
+
+1. Add a flag `windowPosted` with the value `false`.
+2. In `schedule`, after the job goes into the list, check `device.idle`. If the device is idle, post one timer at minute 60 with `process.postAt`, and set `windowPosted` to `true`. If `windowPosted` is already `true`, do not post a second timer. The timer wakes the device and runs the ready jobs. Then return, so that the job gets no timer of its own.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :background-work:test
+```
+
+The first breaking test fails, because the flaw is gone. The device wakes up one time at minute 60 for the three jobs, not three times. The second breaking test still passes. The timer of the window is in the memory of the process too, so the timer dies with the process. The Gradle output includes these lines:
+
+```
+NaiveSchedulerTest > naiveScheduler_wakesDeviceForEachJob_whenIdleDeviceHasSpreadJobs() FAILED
+    org.opentest4j.AssertionFailedError at NaiveSchedulerTest.kt:72
+
+7 tests completed, 1 failed
+```
+
+Doze does this work in `system_server` for the jobs and alarms of all apps, with maintenance windows[^doze-understand].
+
+### 2. Find the job in system_server and run it in a new process
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `backgroundWork` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installBackgroundWorkRelease
+```
+
+The flavor has one activity, `BackgroundWorkActivity`. In `onCreate`, it gives WorkManager one work request with a charging constraint. The `Worker` of the request logs the PID of its process.
+
+Tell the emulator that the device is not on the charger[^appstandby-testing]. Then start the app, and go to the home screen:
+
+```sh
+adb shell dumpsys battery unplug
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.backgroundWork/io.github.imgurpreetsk.afp.launchapp.BackgroundWorkActivity
+adb shell input keyevent KEYCODE_HOME
+```
+
+Read the job of the app in `system_server`:
+
+```sh
+adb shell dumpsys jobscheduler io.github.imgurpreetsk.afp.launchapp.backgroundWork | grep -E 'JOB |Service: |Requires: |Satisfied constraints:|Unsatisfied constraints:|Standby bucket:' | sed 's/^ *//'
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+JOB androidx.work.systemjobscheduler:u0a…/…: … …
+Service: io.github.imgurpreetsk.afp.launchapp.backgroundWork/androidx.work.impl.background.systemjob.SystemJobService
+Requires: charging=true batteryNotLow=false deviceIdle=false
+Satisfied constraints: … DEVICE_NOT_DOZING …
+Unsatisfied constraints: CHARGING …
+Standby bucket: ACTIVE
+```
+
+The `JOB` line starts with the namespace of WorkManager, then the UID of the app and the job ID after the slash[^jobstatus-1403]. The service of the job is `SystemJobService`[^jobstatus-3344]. The device is not on the charger, so `CHARGING` is in the unsatisfied constraints[^jobstatus-3471].
+
+Kill the app process. Then look for the process:
+
+```sh
+adb shell am kill io.github.imgurpreetsk.afp.launchapp.backgroundWork
+adb shell pidof io.github.imgurpreetsk.afp.launchapp.backgroundWork
+```
+
+`pidof` prints nothing, because the process does not exist. Run the job now, also without its constraints. Replace `JOB_ID` with the number after the slash in the `JOB` line:
+
+```sh
+adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler io.github.imgurpreetsk.afp.launchapp.backgroundWork JOB_ID
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Running job [FORCED]
+```
+
+The command prints `Running job`, and `[FORCED]` for `-f`[^jobschedulershellcommand-186][^jobschedulershellcommand-235]. Read the log line of the `Worker`, and the PID of the new process:
+
+```sh
+adb logcat -d -s BackgroundWork
+adb shell pidof io.github.imgurpreetsk.afp.launchapp.backgroundWork
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+--------- beginning of main
+… I BackgroundWork: doWork in process …
+…
+```
+
+The two PIDs are the same. The job stayed in `system_server` after the end of the old process. To run the job, `system_server` bound to `SystemJobService`, and the bind started a new process.
+
+### 3. Hold the job with Doze and the restricted bucket
+
+Start the app again, so that WorkManager schedules a new job. Then go to the home screen, and force the device into deep Doze[^doze-testing]:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.backgroundWork/io.github.imgurpreetsk.afp.launchapp.BackgroundWorkActivity
+adb shell input keyevent KEYCODE_HOME
+adb shell dumpsys deviceidle force-idle
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Now forced in to deep idle mode
+```
+
+If the output is `Unable to go deep idle; not enabled`, run `adb shell dumpsys deviceidle enable deep`, and then run `force-idle` again[^deviceidlecontroller-4849][^deviceidlecontroller-5014]. Read the satisfied constraints of the job:
+
+```sh
+adb shell dumpsys jobscheduler io.github.imgurpreetsk.afp.launchapp.backgroundWork | grep -E 'Satisfied constraints:' | sed 's/^ *//'
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Satisfied constraints: …
+```
+
+`DEVICE_NOT_DOZING` is not in the list, because `DeviceIdleJobsController` sets it to not satisfied in Doze[^deviceidlejobscontroller-223]. Exit Doze. Then put the app in the restricted bucket[^android-12-restricted], and read the job again:
+
+```sh
+adb shell dumpsys deviceidle unforce
+adb shell am set-standby-bucket io.github.imgurpreetsk.afp.launchapp.backgroundWork restricted
+adb shell dumpsys jobscheduler io.github.imgurpreetsk.afp.launchapp.backgroundWork | grep -E 'Dynamic constraints:|Standby bucket:' | sed 's/^ *//'
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Dynamic constraints: CHARGING BATTERY_NOT_LOW IDLE
+Standby bucket: RESTRICTED
+```
+
+In the restricted bucket, the job gets the dynamic constraints. The job needs no network, so `CONNECTIVITY` is not in the list[^jobstatus-255][^jobstatus-2814].
+
+Reactivate the device[^doze-testing]:
+
+```sh
+adb shell dumpsys battery reset
+```
+
 [^background-tasks-async]: Background tasks overview, "Asynchronous work": [https://developer.android.com/develop/background-work/background-tasks#asynchronous-work](https://developer.android.com/develop/background-work/background-tasks#asynchronous-work)
 [^background-tasks-scheduling]: Background tasks overview, "Task scheduling APIs": [https://developer.android.com/develop/background-work/background-tasks#background-work](https://developer.android.com/develop/background-work/background-tasks#background-work)
 [^doze-understand]: Optimize for Doze and App Standby, "Understand Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze)
@@ -302,3 +452,12 @@ flowchart LR
 [^android-15-network]: Android 15 behavior changes, "Background network access restrictions": [https://developer.android.com/about/versions/15/behavior-changes-all#background-network-access](https://developer.android.com/about/versions/15/behavior-changes-all#background-network-access)
 [^android-15-datasync]: Android 15 behavior changes: apps that target Android 15, "Data sync foreground service timeout behavior": [https://developer.android.com/about/versions/15/behavior-changes-15#datasync-timeout](https://developer.android.com/about/versions/15/behavior-changes-15#datasync-timeout)
 [^android-15-boot]: Android 15 behavior changes: apps that target Android 15, "Restrictions on BOOT_COMPLETED broadcast receivers launching foreground services": [https://developer.android.com/about/versions/15/behavior-changes-15#fgs-boot-completed](https://developer.android.com/about/versions/15/behavior-changes-15#fgs-boot-completed)
+[^appstandby-testing]: Optimize for Doze and App Standby, "Test your app with App Standby": [https://developer.android.com/training/monitoring-device-state/doze-standby#testing_your_app_with_app_standby](https://developer.android.com/training/monitoring-device-state/doze-standby#testing_your_app_with_app_standby)
+[^jobstatus-1403]: JobStatus.java, lines 1403–1412: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#1403](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#1403)
+[^jobstatus-3344]: JobStatus.java, lines 3344–3345: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#3344](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#3344)
+[^jobstatus-3471]: JobStatus.java, lines 3471–3485: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#3471](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#3471)
+[^jobschedulershellcommand-186]: JobSchedulerShellCommand.java, lines 186–206: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerShellCommand.java#186](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerShellCommand.java#186)
+[^jobschedulershellcommand-235]: JobSchedulerShellCommand.java, lines 235–239: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerShellCommand.java#235](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerShellCommand.java#235)
+[^doze-testing]: Optimize for Doze and App Standby, "Test your app with Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#testing_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#testing_doze)
+[^deviceidlecontroller-4849]: DeviceIdleController.java, lines 4849–4874: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#4849](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#4849)
+[^deviceidlecontroller-5014]: DeviceIdleController.java, lines 5014–5020: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#5014](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#5014)
