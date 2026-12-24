@@ -272,7 +272,7 @@ If `getevent` cannot open the devices in `/dev/input`, run `adb root` first. Tap
 [ …] …: EV_SYN SYN_REPORT …
 ```
 
-Each line is one raw event of the kernel: the type, the code and the value. The touchscreen reports a contact with the Linux multi-touch protocol: a tracking ID and the X and Y position of the contact. `SYN_REPORT` ends one report. In the example of the getevent page, the tracking ID `ffffffff` comes when the fingers go up[^getevent-live]. EventHub reads these events, before InputReader makes a motion event of them.
+Each line is one raw event of the kernel: the type, the code and the value. The touchscreen reports a contact with the Linux multi-touch protocol: a tracking ID and the X and Y position of the contact. In the example of the getevent page, each group of events ends with `SYN_REPORT`. In the last group, the tracking ID of each contact changes to `ffffffff`[^getevent-live]. EventHub reads these events, before InputReader makes a motion event of them.
 
 Install and start the `touchDispatch` flavor of the launch app. From the repo root, run:
 
