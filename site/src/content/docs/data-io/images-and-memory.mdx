@@ -42,3 +42,30 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app gets each image as a compressed file, for example a PNG or a JPEG. To show the image, the app decodes the file into a `Bitmap`, a grid of pixels in memory[^guide-heap].
+
+The memory of a bitmap does not depend on the size of the file. It depends on the width, the height and the config of the bitmap: width × height × bytes per pixel[^guide-configs]. A decode uses the config `ARGB_8888` by default[^bitmapfactory-141]. This config uses 4 bytes for each pixel[^bitmap-596]. Thus a photo of 4000 × 3000 pixels uses 48,000,000 bytes, about 45.8 MiB. If the app shows this photo in a 200 × 150 thumbnail, more than 99% of the pixel buffer is waste[^guide-overscaled].
+
+The pixels of a normal bitmap are in the native heap. Only a small wrapper object is in the Java heap[^guide-heap]. The wrapper uses about 56 bytes. Many unused wrappers add almost nothing to the Java heap. Thus the garbage collector can run too late, after hundreds of megabytes of pixels collect in the native heap[^guide-unrecycled].
+
+An app that shows many images has two memory problems:
+
+- The decode. If the decoder makes a full-size bitmap first, the peak memory of the decode depends on the size of the image in pixels, not on the size of the view.
+- The cache. An image loader keeps decoded bitmaps in a memory cache, so that it does not decode the same image again. Each loader has its own `LruCache`, typically 15% to 25% of the heap[^optimize-pipelines]. If a cache counts entries, not bytes, a few large bitmaps can use more memory than the app gives to the cache.
+
+The system also tells the app when to free memory, with `onTrimMemory`[^manage-release]. This chapter builds a naive decoder and a naive cache, and shows where each breaks. Then it shows how the platform and Coil 3.7.0 solve the two problems.
+
+[^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
+[^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
+[^bitmapfactory-141]: BitmapFactory.java, lines 141–151: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141)
+[^bitmap-596]: Bitmap.java, lines 596–610: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#596](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#596)
+[^guide-overscaled]: Bitmaps and memory, "Decoding overscaled bitmaps": [https://developer.android.com/topic/performance/memory/guide/bitmaps#overscaled-bitmaps](https://developer.android.com/topic/performance/memory/guide/bitmaps#overscaled-bitmaps)
+[^guide-unrecycled]: Bitmaps and memory, "Unrecycled transient bitmaps in frame-processing loops": [https://developer.android.com/topic/performance/memory/guide/bitmaps#unrecycled-frame-loop-bitmaps](https://developer.android.com/topic/performance/memory/guide/bitmaps#unrecycled-frame-loop-bitmaps)
+[^optimize-pipelines]: Optimize bitmap memory, "Layer 2: Image pipeline and framework architecture": [https://developer.android.com/topic/performance/memory/bitmaps#layer-pipelines](https://developer.android.com/topic/performance/memory/bitmaps#layer-pipelines)
+[^manage-release]: Manage your app's memory, "Release memory in response to events": [https://developer.android.com/topic/performance/memory/manage-app-memory#release](https://developer.android.com/topic/performance/memory/manage-app-memory#release)
