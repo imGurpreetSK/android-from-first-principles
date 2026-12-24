@@ -184,7 +184,7 @@ A parent usually intercepts after the touch slop. The touch slop is the distance
 
 ### The view handles the event
 
-`View.dispatchTouchEvent` applies a security filter[^view-16932]. If the view filters touches when its window is obscured, and the event has `FLAG_WINDOW_IS_OBSCURED`, the view drops the event[^view-17031]. Then an enabled `OnTouchListener` gets the event. `onTouchEvent` runs only if the listener does not consume the event[^view-16978].
+`View.dispatchTouchEvent` applies a security filter[^view-16932]. If the view filters touches when another visible window is above its window, and the event has `FLAG_WINDOW_IS_OBSCURED`, the view drops the event[^view-17031]. Then an enabled `OnTouchListener` gets the event. `onTouchEvent` runs only if the listener does not consume the event[^view-16978].
 
 `View.onTouchEvent` uses the touch slop too. On a move, if the point is outside the view by more than the touch slop, the view clears its pressed state[^view-18625]. Thus a real view does not stay pressed as node A of the rebuild does.
 
