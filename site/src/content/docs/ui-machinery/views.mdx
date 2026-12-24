@@ -65,7 +65,7 @@ A node has two flags:
 
 <Snippet file="views/src/main/kotlin/Node.kt" region="measure" />
 
-`layout()` stores the frame of the node: left, top, right and bottom, relative to the parent. It calls `onLayout()` only if the frame changed or the node has the layout-required flag. A parent lays out its children in `onLayout()`. At the end, `layout()` clears the force-layout flag:
+`layout()` stores the bounds of the node: left, top, right and bottom, relative to the parent. It calls `onLayout()` only if the bounds changed or the node has the layout-required flag. A parent lays out its children in `onLayout()`. At the end, `layout()` clears the force-layout flag:
 
 <Snippet file="views/src/main/kotlin/Node.kt" region="layout" />
 
@@ -75,7 +75,7 @@ A node has two flags:
 
 ### Two fake views
 
-`FakeFrame` stands in for a `FrameLayout` with one child. It takes the sizes of its specs. It gives its child `AT_MOST` specs, so the child can be as large as the frame, but not larger. In `onLayout()`, it puts the child at 0,0:
+`FakeFrame` stands in for a `FrameLayout` with one child. It takes the sizes of its specs. It gives its child `AT_MOST` specs, so the child can be as large as `FakeFrame`, but not larger. In `onLayout()`, it puts the child at 0,0:
 
 <Snippet file="views/src/main/kotlin/FakeViews.kt" region="frame" />
 
@@ -101,22 +101,22 @@ A test runs one frame, sets the text "Hello" and runs a second frame:
 
 <Snippet file="views/src/test/kotlin/NaiveRootTest.kt" region="next-frame" />
 
-After the first frame, no node has a request. The new text sets the force-layout flag of the text node. The frame has no request, so the request goes up through the frame to the root, and the root schedules a frame. In the second frame, the frame and the text have the force-layout flag, so both run `onMeasure()`. The text gets the width of "Hello", 50 px.
+After the first frame, no node has a request. The new text sets the force-layout flag of `FakeText`. `FakeFrame` has no request, so the request goes up through `FakeFrame` to the root, and the root schedules a frame. In the second frame, `FakeFrame` and `FakeText` have the force-layout flag, so both run `onMeasure()`. `FakeText` gets the width of "Hello", 50 px.
 
 ## Where it breaks
 
-The rebuild assumes that no node requests layout during the layout pass. The breaking test breaks this assumption. A frame sets new text on its child in `onLayout()`, after it lays out the child. The frame does this one time only:
+The rebuild assumes that no node requests layout during the layout pass. The breaking test breaks this assumption. A `FakeFrame` subclass sets new text on its child in `onLayout()`, after it lays out the child. The subclass does this one time only:
 
 <Snippet file="views/src/test/kotlin/LostRequestTest.kt" region="breaking" />
 
 The test runs one frame:
 
 1. `doFrame()` clears the request of the root. The measure pass gives "Hi" a width of 20 px.
-2. The layout pass calls `layout()` on the frame, and `layout()` calls `onLayout()`. The frame lays out the text, and `layout()` of the text clears the force-layout flag of the text.
-3. The frame sets "Hello", so the text calls `requestLayout()`. The text sets its force-layout flag. The frame still has its own force-layout flag, because `layout()` clears the flag only after `onLayout()` returns. So the request stops at the frame.
-4. `layout()` of the frame clears the force-layout flag of the frame.
+2. The layout pass calls `layout()` on `FakeFrame`, and `layout()` calls `onLayout()`. `FakeFrame` lays out `FakeText`, and `layout()` of `FakeText` clears the force-layout flag of `FakeText`.
+3. `FakeFrame` sets "Hello", so `FakeText` calls `requestLayout()`. `FakeText` sets its force-layout flag. `FakeFrame` still has its own force-layout flag, because `layout()` clears the flag only after `onLayout()` returns. So the request stops at `FakeFrame`.
+4. `layout()` of `FakeFrame` clears the force-layout flag of `FakeFrame`.
 
-The test passes, so the flaw occurs. After the frame, the text has the new text, but it keeps the width of "Hi". The text still has the force-layout flag, and the root has no scheduled frame. Nothing measures the text again. If the text node had children, a later request of a child would also stop at the text, because the text still has the flag.
+The test passes, so the flaw occurs. After the frame, `FakeText` has the text "Hello", but it keeps the width of "Hi". `FakeText` still has the force-layout flag, and the root has no scheduled frame. Nothing measures `FakeText` again. If `FakeText` had children, a later request of a child would also stop at `FakeText`, because `FakeText` still has the flag.
 
 The real `View` has the same two rules. `requestLayout()` calls the parent only if the parent has no request[^view-28744]. `layout()` clears the force-layout flag after `onLayout()`[^view-26057][^view-26092]. Without more code, a real app would lose the same request.
 
@@ -156,11 +156,11 @@ A parent can call `measure()` on a child more than one time. For example, a pare
 
 `View.measure()` calls `onMeasure()` if the view has the `PFLAG_FORCE_LAYOUT` flag. It also calls `onMeasure()` if a spec changed, with two exceptions. First: both new specs are `EXACTLY`, and the measured size already equals them[^view-28801]. Second: the measure cache has the new specs (see the Go deeper box "The measure cache")[^view-28821]. For an app that targets API level 23 or lower, the first exception does not apply[^view-6042]. If `onMeasure()` did not call `setMeasuredDimension()`, `measure()` throws an `IllegalStateException`. Then `measure()` sets `PFLAG_LAYOUT_REQUIRED`[^view-28854]. The rebuild uses the same two flags, but it has no exception for `EXACTLY` specs.
 
-`View.layout()` sets the frame of the view. It calls `onLayout()` if the frame changed or the view has `PFLAG_LAYOUT_REQUIRED`[^view-26057]. Then it clears `PFLAG_LAYOUT_REQUIRED`[^view-26077] and `PFLAG_FORCE_LAYOUT`[^view-26092].
+`View.layout()` sets the bounds of the view. It calls `onLayout()` if the bounds changed or the view has `PFLAG_LAYOUT_REQUIRED`[^view-26057]. Then it clears `PFLAG_LAYOUT_REQUIRED`[^view-26077] and `PFLAG_FORCE_LAYOUT`[^view-26092].
 
 <GoDeeper title="The measure cache">
 
-`measure()` keeps a measure cache. The key is the two specs together in a `long`[^view-28798]. If the view has no `PFLAG_FORCE_LAYOUT` and a spec changed, `measure()` looks for the specs in the cache before it calls `onMeasure()`. A hit sets the measured size from the cache and does not call `onMeasure()`. It sets `PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT`[^view-28821]. Then `layout()` calls `onMeasure()` with the specs of the last `measure()` call before it sets the frame[^view-26041][^view-28864]. `requestLayout()` clears the cache[^view-28730].
+`measure()` keeps a measure cache. The key is the two specs together in a `long`[^view-28798]. If the view has no `PFLAG_FORCE_LAYOUT` and a spec changed, `measure()` looks for the specs in the cache before it calls `onMeasure()`. A hit sets the measured size from the cache and does not call `onMeasure()`. It sets `PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT`[^view-28821]. Then `layout()` calls `onMeasure()` with the specs of the last `measure()` call before it sets the bounds[^view-26041][^view-28864]. `requestLayout()` clears the cache[^view-28730].
 
 </GoDeeper>
 
@@ -176,7 +176,7 @@ requestLayout() improperly called by <view> during layout: running second layout
 
 During the second pass, `ViewRootImpl.requestLayout()` does nothing[^viewrootimpl-2842], and `requestLayoutDuringLayout()` stops each new request[^viewrootimpl-5527]. After the second pass, `performLayout()` posts these requests to the next frame[^viewrootimpl-5586]. A comment in the code gives the reason: this prevents an infinite loop of layout passes[^viewrootimpl-5497].
 
-Compare this with the breaking test. The text is the requester. The frame has no request after its own layout. So the fix clears only the stale flag of the text, sends the request of the text up again, and measures the text with "Hello" in a second pass. Prompt 1 of "Try it" adds this fix to the rebuild.
+Compare this with the breaking test. `FakeText` is the requester. `FakeFrame` has no request after its own layout. So the fix clears only the stale flag of `FakeText`, sends the request of `FakeText` up again, and measures `FakeText` with "Hello" in a second pass. Prompt 1 of "Try it" adds this fix to the rebuild.
 
 ### Draw
 
@@ -188,7 +188,7 @@ To record, `View.draw()` runs numbered steps. The main steps are the background,
 
 ## Mental model
 
-A view tree gets its sizes and positions in two passes. In the measure pass, each parent gives each child two specs, a mode and a size for each dimension, and each child stores the size that it wants inside them. In the layout pass, each parent places each child at a frame relative to the parent, from the measured size. A view runs `onMeasure()` only if it has a layout request or a new spec, and it runs `onLayout()` only if its frame changed or it measured again. `requestLayout()` marks the view and goes up the tree until it finds a parent that already has a request. The root then schedules a traversal: measure, layout, then draw. A request during the layout pass stops at a parent that still has its own request, so `ViewRootImpl` records each such request and runs a second pass in the same frame.
+A view tree gets its sizes and positions in two passes. In the measure pass, each parent gives each child two specs, a mode and a size for each dimension, and each child stores the size that it wants inside them. In the layout pass, each parent gives each child bounds relative to the parent, from the measured size. A view runs `onMeasure()` only if it has a layout request or a new spec, and it runs `onLayout()` only if its bounds changed or it measured again. `requestLayout()` marks the view and goes up the tree until it finds a parent that already has a request. The root then schedules a traversal: measure, layout, then draw. A request during the layout pass stops at a parent that still has its own request, so `ViewRootImpl` records each such request and runs a second pass in the same frame.
 
 ```mermaid
 flowchart TD
@@ -217,7 +217,7 @@ From the repo root, run the tests of the rebuild:
 samples/gradlew -p samples :views:test
 ```
 
-The breaking test fails, because the text gets the width of "Hello" in the second pass. The other tests pass. The Gradle output includes these lines:
+The breaking test fails, because `FakeText` gets the width of "Hello" in the second pass. The other tests pass. The Gradle output includes these lines:
 
 ```
 LostRequestTest > naiveLayout_losesRequest_whenParentRequestsChildDuringLayout() FAILED
@@ -234,7 +234,7 @@ Start an emulator with the system image of the checked stamp. From the repo root
 samples/gradlew -p samples :launch-app:installViewsRelease
 ```
 
-The flavor has one Activity, `ViewsActivity`. Its content view is a `FrameLayout` subclass with one `TextView`. In its first `onLayout()` call, after `super.onLayout()`, the frame calls `requestLayout()` on the `TextView`. Start the Activity, and print the warnings with the tag `View`:
+The flavor has one Activity, `ViewsActivity`. Its content view is `LoggingFrame`, a `FrameLayout` subclass with one `TextView`. In its first `onLayout()` call, after `super.onLayout()`, `LoggingFrame` calls `requestLayout()` on the `TextView`. Start the Activity, and print the warnings with the tag `View`:
 
 ```sh
 adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.views/io.github.imgurpreetsk.afp.launchapp.ViewsActivity
@@ -249,9 +249,9 @@ adb logcat -d -s View:W
 
 `performLayout()` writes this warning for each requester that still has its layout request after the layout pass. Then it runs the second pass[^viewrootimpl-5569][^viewrootimpl-5575]. The text after "called by" is the `View.toString()` text of the `TextView`[^view-7163].
 
-### 3. Read the specs and the frames
+### 3. Read the specs and the bounds
 
-The frame logs the two specs of each `onMeasure()` call with `MeasureSpec.toString()`[^view-32101], and the frame of each `onLayout()` call. Print the lines with the tag `ViewsDemo`:
+`LoggingFrame` logs the two specs of each `onMeasure()` call with `MeasureSpec.toString()`[^view-32101], and the bounds of each `onLayout()` call. Print the lines with the tag `ViewsDemo`:
 
 ```sh
 adb logcat -d -s ViewsDemo
@@ -267,7 +267,7 @@ adb logcat -d -s ViewsDemo
 … onLayout …,…-…,…
 ```
 
-The log has at least two `onMeasure()` calls. Each spec is `EXACTLY`. The window of the Activity is `MATCH_PARENT`, so the root view gets `EXACTLY` specs[^viewrootimpl-5704]. The content view and the frame are `MATCH_PARENT` children of `EXACTLY` parents, so they also get `EXACTLY` specs[^viewgroup-7191]. The last `onMeasure()` call comes from the second layout pass of prompt 2. The fix clears the stale flag of the `TextView`[^viewrootimpl-5625]. Then the new request of the `TextView` sets `PFLAG_FORCE_LAYOUT` on the frame and on each parent above it[^view-28744]. With this flag, `measure()` calls `onMeasure()` and does not use the measure cache[^view-28821].
+The log has at least two `onMeasure()` calls. Each spec is `EXACTLY`. The window of the Activity is `MATCH_PARENT`, so the root view gets `EXACTLY` specs[^viewrootimpl-5704]. The content view and `LoggingFrame` are `MATCH_PARENT` children of `EXACTLY` parents, so they also get `EXACTLY` specs[^viewgroup-7191]. The last `onMeasure()` call comes from the second layout pass of prompt 2. The fix clears the stale flag of the `TextView`[^viewrootimpl-5625]. Then the new request of the `TextView` sets `PFLAG_FORCE_LAYOUT` on `LoggingFrame` and on each parent above it[^view-28744]. With this flag, `measure()` calls `onMeasure()` and does not use the measure cache[^view-28821].
 
 Print the view tree of the Activity:
 
@@ -284,7 +284,7 @@ View Hierarchy:
             android.widget.TextView{… … … …,…-…,…}
 ```
 
-`ViewRootImpl.dump()` prints `View Hierarchy:` and then the `View.toString()` text of each view. Each level of the tree adds two spaces[^viewrootimpl-10801]. The text has the class name, the flags of the view and the frame `left,top-right,bottom`[^view-7163]. Each frame is relative to the parent of the view[^view-26034].
+`ViewRootImpl.dump()` prints `View Hierarchy:` and then the `View.toString()` text of each view. Each level of the tree adds two spaces[^viewrootimpl-10801]. The text has the class name, the flags of the view and the bounds `left,top-right,bottom`[^view-7163]. The bounds of each view are relative to its parent[^view-26034].
 
 [^draws]: How Android draws views: [https://developer.android.com/guide/topics/ui/how-android-draws](https://developer.android.com/guide/topics/ui/how-android-draws)
 [^draws-layout]: How Android draws views, "Initiate a layout pass": [https://developer.android.com/guide/topics/ui/how-android-draws#layout](https://developer.android.com/guide/topics/ui/how-android-draws#layout)
