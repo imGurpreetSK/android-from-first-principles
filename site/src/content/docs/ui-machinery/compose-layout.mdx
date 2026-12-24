@@ -46,6 +46,8 @@ drafted: ai
 edited_by: Gurpreet Singh
 ---
 
+import Snippet from '../../../components/Snippet.astro';
+
 ## The problem
 
 A Compose screen is a tree of layout nodes. In the composition phase, Compose runs the composable functions and makes this tree. In the examples of the Compose docs, each composable function maps to one layout node[^phases-composition]. Then the layout phase gives each node a size and a position. Each node does three steps: it measures its children, it decides its own size, and it places its children[^phases-layout].
@@ -59,8 +61,55 @@ Two rules keep the layout phase fast:
 
 This chapter builds a small layout system without the second rule. Then it shows where the system breaks, and how Compose keeps the rule.
 
+## Build it naive
+
+The rebuild is a layout system in plain Kotlin, in the module `samples/compose-layout`. It has no composition, no placement and no drawing. It only measures.
+
+`Constraints` holds a minimum and a maximum for the width and for the height. A maximum of `Infinity` sets no limit:
+
+<Snippet file="compose-layout/src/main/kotlin/Constraints.kt" region="constraints" />
+
+The real `Constraints` is a value class that packs the four values into one `Long`[^constraints-58]. It also uses `Int.MAX_VALUE` as `Infinity`[^constraints-220]. `offset` and `constrain` of the rebuild copy the real functions[^constraints-511][^constraints-548].
+
+A `Measurable` is a thing that a parent can measure. Its `measure` function gets constraints and returns a `Placeable`, the measured size. A `MeasurePolicy` measures the children of a node and returns the size of the node. A `LayoutModifier` gets the measurable that it wraps and the constraints:
+
+<Snippet file="compose-layout/src/main/kotlin/NaiveLayout.kt" region="types" />
+
+The real `Measurable` declares one function, `measure`. It gets constraints and returns a `Placeable`[^measurable-25]. The real `MeasurePolicy` gets the child measurables and the constraints, and returns a `MeasureResult`. The `MeasureResult` holds the size of the layout and a block that places the children[^measurepolicy-58]. The rebuild returns only the size.
+
+`Node` is one layout node. It folds its modifier list from the last modifier to the first. The fold starts with an inner measurable that runs the measure policy on the children. Each modifier wraps the measurable that the fold made before it. So the first modifier of the list becomes the outer measurable, and it gets the constraints from the parent. Each call of `measure` adds 1 to `measureCount`:
+
+<Snippet file="compose-layout/src/main/kotlin/NaiveLayout.kt" region="node" />
+
+Two layout modifiers change the constraints. `padding(all)` makes the constraints smaller by the padding on each side. It measures the wrapped measurable one time, and adds the padding to the size. The real padding modifier does the same steps[^padding-451]. `size(width, height)` measures the wrapped measurable with fixed constraints at the target size. `constrain` keeps the target size inside the constraints that `size` gets. The real size modifier does the same, unless `enforceIncoming` is false[^size-846]:
+
+<Snippet file="compose-layout/src/main/kotlin/Modifiers.kt" region="padding" />
+
+<Snippet file="compose-layout/src/main/kotlin/Modifiers.kt" region="size" />
+
+The order of the two modifiers changes the result. In each test, the parent gives a maximum of 200 x 200, and the leaf wants 100 x 100:
+
+<Snippet file="compose-layout/src/test/kotlin/NaiveLayoutTest.kt" region="order" />
+
+- `padding(10)` before `size(50, 50)`: `padding` gets the constraints of the parent and gives a maximum of 180 x 180 to `size`. `size` gives exactly 50 x 50 to the leaf. `padding` adds 10 on each side, so the result is 70 x 70.
+- `size(50, 50)` before `padding(10)`: `size` gets the constraints of the parent and gives exactly 50 x 50 to `padding`. `padding` takes 10 from each side and gives exactly 30 x 30 to the leaf. The result is 50 x 50.
+
+The last part of the rebuild is a column that makes each child as wide as the widest child. To find the widest width, the column measures each child with loose constraints: the minimum width and the minimum height are 0. Then it measures each child again, with the minimum width and the maximum width set to that width. The column is as wide as the widest child and as tall as all children together:
+
+<Snippet file="compose-layout/src/main/kotlin/EqualWidthColumn.kt" region="twoMeasures" />
+
+With two children of 30 x 10 and 50 x 20, the column is 50 x 30. Nothing in the rebuild stops the second measure.
+
 [^phases-composition]: Compose phases, "Composition": [https://developer.android.com/develop/ui/compose/phases#composition](https://developer.android.com/develop/ui/compose/phases#composition)
 [^phases-layout]: Compose phases, "Layout": [https://developer.android.com/develop/ui/compose/phases#layout](https://developer.android.com/develop/ui/compose/phases#layout)
 [^constraints-modifiers-ui]: Constraints and modifier order, "Modifiers in the UI tree": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui)
 [^constraints-passed]: Constraints and modifier order, "How constraints are passed from parent to child": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#constraints-passed](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#constraints-passed)
 [^intrinsic-doc]: Intrinsic measurements in Compose layouts: [https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements](https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements)
+[^constraints-58]: Constraints.kt, line 58: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#58](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#58)
+[^constraints-220]: Constraints.kt, line 220: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#220](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#220)
+[^constraints-511]: Constraints.kt, lines 511–522: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#511](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#511)
+[^constraints-548]: Constraints.kt, lines 548–562: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#548](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#548)
+[^measurable-25]: Measurable.kt, lines 25–31: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Measurable.kt#25](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Measurable.kt#25)
+[^measurepolicy-58]: MeasurePolicy.kt, lines 58–91: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt#58](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt#58)
+[^padding-451]: Padding.kt, lines 451–470: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#451](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#451)
+[^size-846]: Size.kt, lines 846–888: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#846](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#846)
