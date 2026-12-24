@@ -80,9 +80,24 @@ Two tests check the recomposer. An apply does not run a scope before `recompose`
 
 These six tests show how the rebuild acts. None of them is the breaking test.
 
+## Where it breaks
+
+`apply` does not compare the records of its snapshot with the records that other snapshots applied after its start. Thus two snapshots can write the same state, and both applies succeed:
+
+<Snippet file="compose-runtime/src/test/kotlin/NaiveSnapshotTest.kt" region="breaking" />
+
+1. The test takes snapshot A, then snapshot B. Both snapshots see the value "start". B has the higher id.
+2. A writes "a", and B writes "b". Each write stays in its snapshot.
+3. A applies. The global value is now "a".
+4. B applies. B saw "start", but A changed the state after the start of B. The apply still returns true.
+5. A read outside a snapshot picks the newest record. The record of B has the higher id, so the global value is "b".
+
+The apply of B overwrites the write of A, and no apply reports an error. This is the lost update of the [unidirectional data flow chapter](/state-survival/unidirectional-data-flow/). The test writes two different values. If two snapshots write equivalent values, the real code merges them with no conflict[^state-176].
+
 [^state-doc]: State and Jetpack Compose, "State in composables": [https://developer.android.com/develop/ui/compose/state#state-in-composables](https://developer.android.com/develop/ui/compose/state#state-in-composables)
 [^mm-optimistic]: Thinking in Compose, "Recomposition is optimistic": [https://developer.android.com/develop/ui/compose/mental-model#optimistic](https://developer.android.com/develop/ui/compose/mental-model#optimistic)
 [^mm-any-order]: Thinking in Compose, "Composable functions can execute in any order": [https://developer.android.com/develop/ui/compose/mental-model#any-order](https://developer.android.com/develop/ui/compose/mental-model#any-order)
 [^mm-parallel]: Thinking in Compose, "Composable functions could run in parallel": [https://developer.android.com/develop/ui/compose/mental-model#parallel](https://developer.android.com/develop/ui/compose/mental-model#parallel)
 [^snapshot-43]: Snapshot.kt, lines 43–51: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#43](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#43)
 [^snapshot-388]: Snapshot.kt, lines 388–420: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#388](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#388)
+[^state-176]: SnapshotState.kt, lines 176–179: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#176](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#176)
