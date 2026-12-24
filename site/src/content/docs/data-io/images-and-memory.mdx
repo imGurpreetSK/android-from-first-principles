@@ -61,6 +61,24 @@ An app that shows many images has two memory problems:
 
 The system also tells the app when to free memory, with `onTrimMemory`[^manage-release]. This chapter builds a naive decoder and a naive cache, and shows where each breaks. Then it shows how the platform and Coil 3.7.0 solve the two problems.
 
+## Build it naive
+
+The rebuild is a small image pipeline in plain Kotlin, in the module `samples/images-and-memory`. It keeps no pixels. It counts only bytes, because the bytes cause the two problems.
+
+`FakeBitmap` stands in for `Bitmap`. It keeps the width, the height and the bytes per pixel. Its `allocationByteCount` is width × height × bytes per pixel, the formula of the bitmap guide[^guide-configs]. `PixelHeap` stands in for the native heap. `allocate` adds the bytes of a new bitmap and keeps the peak total. `free` subtracts the bytes:
+
+<Snippet file="images-and-memory/src/main/kotlin/PixelHeap.kt" region="bitmap" />
+
+`EncodedImage` stands in for the compressed file. It holds only the size of the image in pixels. The naive decoder writes each pixel of the file into a full-size bitmap. Then it scales the pixels down into a second bitmap of the target size, and it frees the full-size bitmap:
+
+<Snippet file="images-and-memory/src/main/kotlin/NaiveDecoder.kt" region="decode" />
+
+The naive cache is an LRU (least recently used) cache on a `LinkedHashMap` in access order. Each `get` moves its entry to the end of the map. If the map has more than `maxSize` entries, `removeEldestEntry` removes the first entry, the least recently used entry:
+
+<Snippet file="images-and-memory/src/main/kotlin/NaiveImageCache.kt" region="cache" />
+
+The normal tests pass. The decoder returns a bitmap at least as large as the target. After the decode, the heap holds only the result. The cache returns each bitmap that it holds. If the cache is full, a new entry evicts the least recently used entry.
+
 [^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
 [^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
 [^bitmapfactory-141]: BitmapFactory.java, lines 141–151: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141)
