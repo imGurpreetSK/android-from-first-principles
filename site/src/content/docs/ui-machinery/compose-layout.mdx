@@ -70,7 +70,7 @@ The rebuild is a layout system in plain Kotlin, in the module `samples/compose-l
 
 <Snippet file="compose-layout/src/main/kotlin/Constraints.kt" region="constraints" />
 
-The real `Constraints` is a value class that packs the four values into one `Long`[^constraints-58]. It also uses `Int.MAX_VALUE` as `Infinity`[^constraints-220]. `offset` and `constrain` of the rebuild copy the real functions[^constraints-511][^constraints-548].
+The real `Constraints` is a value class that packs the four values into one `Long`[^constraints-58]. It also uses `Int.MAX_VALUE` as `Infinity`[^constraints-220]. `offset` and `constrain` of the rebuild do the same steps as the real functions[^constraints-511][^constraints-548].
 
 A `Measurable` is a thing that a parent can measure. Its `measure` function gets constraints and returns a `Placeable`, the measured size. A `MeasurePolicy` measures the children of a node and returns the size of the node. A `LayoutModifier` gets the measurable that it wraps and the constraints:
 
