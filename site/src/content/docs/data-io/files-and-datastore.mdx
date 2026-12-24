@@ -101,7 +101,7 @@ The second increment reads 0 and writes 1. Then the first increment also writes 
 
 ### Where the files are
 
-installd makes the data directory of each app at `/data/user/<user>/<package>`[^utils-124][^utils-190]. For user 0 on internal storage, installd uses `/data/data/<package>` if `/data/data` is a directory. A comment in the code calls this the path of a legacy system[^utils-190]. Another installd function always gives the `/data/user/<user>/<package>` form. Its name calls this form the user link[^utils-131].
+installd makes the data directory of each app at `/data/user/<user>/<package>`[^installd-871][^utils-124][^utils-190]. For user 0 on internal storage, installd uses `/data/data/<package>` if `/data/data` is a directory. A comment in the code calls this the path of a legacy system[^utils-190]. Another installd function always gives the `/data/user/<user>/<package>` form. Its name calls this form the user link[^utils-131].
 
 installd sets the owner, the group and the mode of each directory that it makes:
 
@@ -328,6 +328,7 @@ The file is one XML document that holds the whole map. `writeToFile` writes it w
 [^installd-859]: InstalldNativeService.cpp, line 859: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859)
 [^android-10]: Android 10 behavior changes: [https://developer.android.com/about/versions/10/behavior-changes-10](https://developer.android.com/about/versions/10/behavior-changes-10)
 [^android-11-privacy]: Android 11 behavior changes, "Privacy": [https://developer.android.com/about/versions/11/behavior-changes-11#privacy](https://developer.android.com/about/versions/11/behavior-changes-11#privacy)
+[^installd-871]: InstalldNativeService.cpp, line 871: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#871](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#871)
 [^utils-124]: utils.cpp, lines 124–129: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/utils.cpp#124](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/utils.cpp#124)
 [^utils-190]: utils.cpp, lines 190–201: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/utils.cpp#190](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/utils.cpp#190)
 [^utils-131]: utils.cpp, lines 131–143: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/utils.cpp#131](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/utils.cpp#131)
