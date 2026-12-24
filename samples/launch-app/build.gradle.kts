@@ -69,6 +69,13 @@ android {
             // The API level of the Android 17 baseline of the chapter.
             targetSdk = 37
         }
+        // The app of the background-work chapter. Its device prompts run installBackgroundWorkRelease.
+        create("backgroundWork") {
+            dimension = "chapter"
+            applicationIdSuffix = ".backgroundWork"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
@@ -79,4 +86,6 @@ dependencies {
     // The versions of the checked stamp of the coroutines chapter. kotlinx-coroutines 1.11.0 asks for kotlin-stdlib 2.2.20, so the second line sets 2.4.21.
     "coroutinesImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     "coroutinesImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    // The version of the checked stamp of the background-work chapter.
+    "backgroundWorkImplementation"("androidx.work:work-runtime:2.12.0")
 }
