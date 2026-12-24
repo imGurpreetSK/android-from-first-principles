@@ -48,6 +48,19 @@ For this feature, Room must know when a table changes. A write can be part of a 
 
 This chapter builds an observable store that reacts at once, shows where it breaks, and then shows how Room and the platform solve the problem.
 
+## Build it naive
+
+The rebuild is an observable store in plain Kotlin, in the module `samples/sqlite-and-room`. It has no SQL and no files. `NaiveStore` keeps a map from each table name to its rows:
+
+<Snippet file="sqlite-and-room/src/main/kotlin/NaiveStore.kt" region="store" />
+
+- `query` returns the rows of one table.
+- `observe` adds an observer for one table name. The store gives the observer no rows. The observer runs its query again, as the `Flow` of a Room DAO does[^flowbuilder-31].
+- `beginTransaction` saves the tables. `commit` drops the saved tables. `rollback` puts the saved tables back.
+- `insert` adds the row. Then it calls each observer of the table at once, also inside a transaction.
+
+The tests of the rebuild check four facts. A query returns the rows in insert order. An insert notifies only the observers of its table. A rollback puts back the rows of the transaction start. An observer sees a row after a commit.
+
 [^openhelper-406]: SQLiteOpenHelper.java, lines 406–440: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406)
 [^db-1363]: SQLiteDatabase.java, lines 1363–1374: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363)
 [^room-releases]: Room releases, "Version 2.8.5": [https://developer.android.com/jetpack/androidx/releases/room#2.8.5](https://developer.android.com/jetpack/androidx/releases/room#2.8.5)
