@@ -34,3 +34,22 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app keeps structured data in a SQLite database. On Android, `SQLiteOpenHelper` opens the database file. It reads the schema version of the file with `PRAGMA user_version`. If the version is not the version that the app asks for, the helper calls `onCreate`, `onUpgrade` or `onDowngrade`, and then it writes the new version. It does all of this in one transaction[^openhelper-406][^db-1363].
+
+Room is a layer above SQLite. This chapter uses Room 2.8.5[^room-releases]. A DAO query can return a `Flow`. Room builds that `Flow` from the invalidation flow of the tables of the query. Each time that the invalidation flow emits, Room runs the query again[^flowbuilder-31]. Thus the UI gets the new rows with no manual refresh.
+
+For this feature, Room must know when a table changes. A write can be part of a transaction. At its end, a transaction commits all its changes or rolls back all its changes[^session-79]. Before the commit, a write is not final. An observer that reacts too early can show a row that a rollback removes.
+
+This chapter builds an observable store that reacts at once, shows where it breaks, and then shows how Room and the platform solve the problem.
+
+[^openhelper-406]: SQLiteOpenHelper.java, lines 406–440: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406)
+[^db-1363]: SQLiteDatabase.java, lines 1363–1374: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363)
+[^room-releases]: Room releases, "Version 2.8.5": [https://developer.android.com/jetpack/androidx/releases/room#2.8.5](https://developer.android.com/jetpack/androidx/releases/room#2.8.5)
+[^flowbuilder-31]: FlowBuilder.kt, lines 31–39: [https://android.googlesource.com/platform/frameworks/support/+/b0fa397b49a0c6614fed04cec9dee0ec01f6b3a3/room/room-runtime/src/commonMain/kotlin/androidx/room/coroutines/FlowBuilder.kt#31](https://android.googlesource.com/platform/frameworks/support/+/b0fa397b49a0c6614fed04cec9dee0ec01f6b3a3/room/room-runtime/src/commonMain/kotlin/androidx/room/coroutines/FlowBuilder.kt#31)
+[^session-79]: SQLiteSession.java, lines 79–84: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteSession.java#79](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteSession.java#79)
