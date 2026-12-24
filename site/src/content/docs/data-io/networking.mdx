@@ -96,6 +96,14 @@ Three tests check the normal cases:
 - An app interceptor runs before the connect. The count of connects is 0 in the interceptor and 1 after the call.
 - The last interceptor sends the request that an app interceptor passed to `proceed()`.
 
+## Where it breaks
+
+The breaking test sends three calls to the same host, one after the other. Each call ends before the next call starts:
+
+<Snippet file="networking/src/test/kotlin/NaiveClientTest.kt" region="breaks" />
+
+The test passes, so the flaw occurs. `FakeNetwork` counts 3 connects for 3 calls. After the first call, its connection to `example.com` is idle, but the next call opens a new connection. In a real client, each of these connects costs a DNS lookup, a TCP handshake and a TLS handshake[^routeselector-226][^connectplan-51].
+
 [^routeselector-226]: RouteSelector.kt, lines 226–228: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228)
 [^connectplan-51]: ConnectPlan.kt, lines 51–57: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57)
 [^okhttpclient-56]: OkHttpClient.kt, lines 56–61: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61)
