@@ -174,6 +174,24 @@ This is the fix for the second flaw of the rebuild: a second update cannot read 
 
 </GoDeeper>
 
+## Mental model
+
+An app keeps its small data in files in its data directory. installd makes this directory, and for an app that targets API level 24 or higher, other apps cannot open it. SharedPreferences and DataStore keep the whole map in memory, and each write puts the whole map in one file. A safe write never writes over the only copy of the data. SharedPreferences renames the old file to a backup before the write, and deletes the backup after fsync. `AtomicFile` and DataStore write a new file, call fsync, and then rename the new file over the old file. A safe update also needs a serial order. DataStore sends each `updateData` to one actor, and the actor runs one read, transform and write at a time, under a lock.
+
+```mermaid
+flowchart LR
+  u1["updateData 1"] --> actor["SimpleActor: one message at a time"]
+  u2["updateData 2"] --> actor
+  actor --> tw["transformAndWrite under the Mutex: read, transform"]
+  tw --> tmp["write name.tmp, then fsync"]
+  tmp --> mv["atomic move of name.tmp over name"]
+  mv --> ds["files/datastore/name.preferences_pb"]
+  sp["SharedPreferences write"] --> bak["rename name.xml to name.xml.bak"]
+  bak --> xml["write name.xml, then fsync"]
+  xml --> del["delete name.xml.bak"]
+  del --> prefs["shared_prefs/name.xml"]
+```
+
 [^data-storage]: Data and file storage overview: [https://developer.android.com/training/data-storage](https://developer.android.com/training/data-storage)
 [^installd-113]: InstalldNativeService.cpp, line 113: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113)
 [^installd-859]: InstalldNativeService.cpp, line 859: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859)
