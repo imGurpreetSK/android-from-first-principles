@@ -95,7 +95,7 @@ The order of the two modifiers changes the result. In each test, the parent give
 - `padding(10)` before `size(50, 50)`: `padding` gets the constraints of the parent and gives a maximum of 180 x 180 to `size`. `size` gives exactly 50 x 50 to the leaf. `padding` adds 10 on each side, so the result is 70 x 70.
 - `size(50, 50)` before `padding(10)`: `size` gets the constraints of the parent and gives exactly 50 x 50 to `padding`. `padding` takes 10 from each side and gives exactly 30 x 30 to the leaf. The result is 50 x 50.
 
-The last part of the rebuild is a column that makes each child as wide as the widest child. To find the widest width, the column measures each child with loose constraints: the minimum width and the minimum height are 0. Then it measures each child again, with the minimum width and the maximum width set to that width. The column is as wide as the widest child and as tall as all children together:
+The last part of the rebuild is a column that makes each child as wide as the widest child. To find the widest width, the column measures each child with loose constraints: the minimum width and the minimum height are 0. Then it measures each child again. This time, the minimum width and the maximum width are the widest width. The column is as wide as the widest child and as tall as all children together:
 
 <Snippet file="compose-layout/src/main/kotlin/EqualWidthColumn.kt" region="twoMeasures" />
 
