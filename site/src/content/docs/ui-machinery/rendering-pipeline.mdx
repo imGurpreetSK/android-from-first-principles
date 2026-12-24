@@ -170,6 +170,26 @@ Since Android 12, `FrameMetrics` gives `GPU_DURATION` and `DEADLINE`[^framemetri
 
 Since Android 12, `setFrameRate()` can change the refresh rate of the display also if the display does not support a seamless transition. A seamless transition has no visual interruption, for example no black screen[^android-12-refresh-rate].
 
+## Mental model
+
+A frame has two halves on two threads. At each VSYNC, `Choreographer` gives the frame its deadline in `FrameInfo` and runs the traversal on the UI thread. The UI thread records the display lists of the views. Then `DrawFrameTask` posts the frame to the one render thread of the process, and the UI thread waits for the sync. The render thread syncs the `RenderNode` tree, reserves a buffer, and then usually releases the UI thread before it draws. Thus the UI thread can record the next frame while the render thread draws this frame. If each part fits in one frame interval, a frame can start at each VSYNC. At the end, `JankTracker` compares `GpuCompleted` with the deadline. If the frame is late, it finds the slow stage: the VSYNC, the UI thread, the sync or the render thread. `dumpsys gfxinfo` prints the counts.
+
+```mermaid
+sequenceDiagram
+  participant C as Choreographer
+  participant UI as UI thread
+  participant RT as Render thread
+  participant JT as JankTracker
+  C->>UI: VSYNC N: doFrame, deadline into FrameInfo
+  UI->>UI: draw: record the display lists
+  UI->>RT: syncAndDrawFrame, then wait
+  RT->>RT: syncFrameState: prepareTree, reserve a buffer
+  RT-->>UI: unblockUiThread
+  Note over UI: free to record frame N + 1
+  RT->>RT: CanvasContext::draw, swap the buffers
+  RT->>JT: finishFrame: GpuCompleted before FrameDeadline?
+```
+
 [^choreographer-1183]: Choreographer.java, lines 1183–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183)
 [^rendernode-41]: RenderNode.java, lines 41–56: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41)
 [^jank-tracker-209]: JankTracker.cpp, lines 209–217: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209)
