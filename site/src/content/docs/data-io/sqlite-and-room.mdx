@@ -144,7 +144,7 @@ The `android-17.0.0_r1` tag has the build ID `CP2A.260605.016`[^buildid-21]. The
 
 ## Mental model
 
-A Room DAO write runs in a transaction. Inside the transaction, SQLite triggers set a flag in `room_table_modification_log` for each changed table, and no observer runs. After the outermost transaction ends, Room starts one refresh. The refresh reads and resets the flags, and it increments the version of each changed table. Then the `Flow` of each DAO query on a changed table runs its query again and emits the new rows. Under Room, the platform `SQLiteDatabase` gives each thread its own session. In WAL mode, its pool has one primary connection for writes and non-primary connections for reads.
+If Room runs a DAO write in a transaction, SQLite triggers set a flag in `room_table_modification_log` for each changed table inside the transaction, and no observer runs. After the outermost transaction ends, Room starts one refresh. The refresh reads and resets the flags, and it increments the version of each changed table. Then the `Flow` of each DAO query on a changed table runs its query again and emits the new rows. Under Room, the platform `SQLiteDatabase` gives each thread its own session. In WAL mode, its pool has one primary connection for writes and non-primary connections for reads.
 
 ```mermaid
 flowchart LR
