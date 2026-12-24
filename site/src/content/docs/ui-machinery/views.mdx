@@ -102,7 +102,27 @@ A test runs one frame, sets the text "Hello" and runs a second frame:
 
 After the first frame, no node has a request. The new text sets the force-layout flag of the text node. The frame has no request, so the request goes up through the frame to the root, and the root schedules a frame. In the second frame, the frame and the text have the force-layout flag, so both run `onMeasure()`. The text gets the width of "Hello", 50 px.
 
+## Where it breaks
+
+The rebuild assumes that no node requests layout during the layout pass. The breaking test breaks this assumption. A frame sets new text on its child in `onLayout()`, after it lays out the child. The frame does this one time only:
+
+<Snippet file="views/src/test/kotlin/LostRequestTest.kt" region="breaking" />
+
+The test runs one frame:
+
+1. `doFrame()` clears the request of the root. The measure pass gives "Hi" a width of 20 px.
+2. The layout pass calls `layout()` on the frame, and `layout()` calls `onLayout()`. The frame lays out the text, and `layout()` of the text clears the force-layout flag of the text.
+3. The frame sets "Hello", so the text calls `requestLayout()`. The text sets its force-layout flag. The frame still has its own force-layout flag, because `layout()` clears the flag only after `onLayout()` returns. So the request stops at the frame.
+4. `layout()` of the frame clears the force-layout flag of the frame.
+
+The test passes, so the flaw occurs. After the frame, the text has the new text, but it keeps the width of "Hi". The text still has the force-layout flag, and the root has no scheduled frame. Nothing measures the text again. If the text node had children, a later request of a child would also stop at the text, because the text still has the flag.
+
+The real `View` has the same two rules. `requestLayout()` calls the parent only if the parent has no request[^view-28744]. `layout()` clears the force-layout flag after `onLayout()`[^view-26057][^view-26092]. Without more code, a real app would lose the same request.
+
 [^draws]: How Android draws views: [https://developer.android.com/guide/topics/ui/how-android-draws](https://developer.android.com/guide/topics/ui/how-android-draws)
 [^draws-layout]: How Android draws views, "Initiate a layout pass": [https://developer.android.com/guide/topics/ui/how-android-draws#layout](https://developer.android.com/guide/topics/ui/how-android-draws#layout)
 [^draws-measure]: How Android draws views, "Initiate a measure pass": [https://developer.android.com/guide/topics/ui/how-android-draws#measure](https://developer.android.com/guide/topics/ui/how-android-draws#measure)
 [^view-measurespec]: View.java, lines 31986–32076: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#31986](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#31986)
+[^view-28744]: View.java, lines 28744–28749: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28744](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#28744)
+[^view-26057]: View.java, lines 26057–26064: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26057](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26057)
+[^view-26092]: View.java, line 26092: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26092](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26092)
