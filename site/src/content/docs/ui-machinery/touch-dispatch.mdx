@@ -160,7 +160,7 @@ When a batch waits, ViewRootImpl posts a `CALLBACK_INPUT` callback to the Choreo
 
 ### ViewRootImpl gives the event to the window
 
-ViewRootImpl sends each event through a chain of input stages[^viewrootimpl-1918]. For a pointer event, `ViewPostImeInputStage` calls `mView.dispatchPointerEvent` on the root view[^viewrootimpl-8780]. For a touch event, `dispatchPointerEvent` calls `dispatchTouchEvent`[^view-17290]. After the dispatch, ViewRootImpl tells the receiver that the event is finished, and if a view handled it[^viewrootimpl-11347].
+ViewRootImpl sends each event through a chain of input stages[^viewrootimpl-1918]. For a pointer event, `ViewPostImeInputStage` calls `mView.dispatchPointerEvent` on the root view[^viewrootimpl-8780]. For a touch event, `dispatchPointerEvent` calls `dispatchTouchEvent`[^view-17290]. After the dispatch, ViewRootImpl calls `finishInputEvent` on the receiver. The call tells the receiver if a view handled the event[^viewrootimpl-11347].
 
 In an Activity, the Activity sees each touch before its views:
 
