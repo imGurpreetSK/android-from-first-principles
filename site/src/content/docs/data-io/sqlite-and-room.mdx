@@ -94,7 +94,7 @@ Compare this with the rebuild:
 
 <GoDeeper title="Room with a SQLiteDriver">
 
-If the app sets a `SQLiteDriver`, Room wraps the driver and configures each connection that it opens[^rcm-58]. On the first connection, Room sets `busy_timeout`, `journal_mode` (`WAL` or `TRUNCATE`) and `synchronous` (`NORMAL` or `FULL`). Then it reads `PRAGMA user_version`. If the version is not the version of the database, Room creates or migrates the schema and writes the new version in one exclusive transaction[^rcm-105][^rcm-143]. Then Room reads the identity hash in `room_master_table`. If the stored hash is not the identity hash or the legacy identity hash of the schema, Room throws an error[^rcm-276]. On each later connection, Room sets only `busy_timeout` and `synchronous`[^rcm-137].
+If the app sets a `SQLiteDriver`, Room wraps the driver and configures each connection that it opens[^rcm-58]. On the first connection, Room sets `busy_timeout`, `journal_mode` (`WAL` or `TRUNCATE`) and `synchronous` (`NORMAL` or `FULL`). Then it reads `PRAGMA user_version`. If this version is not the schema version that the app declares, Room creates or migrates the schema and writes the new version in one exclusive transaction[^rcm-105][^rcm-143]. Then Room reads the identity hash in `room_master_table`. If the stored hash is not the identity hash or the legacy identity hash of the schema, Room throws an error[^rcm-276]. On each later connection, Room sets only `busy_timeout` and `synchronous`[^rcm-137].
 
 If the driver has its own connection pool, Room uses a pass-through pool[^rcm-android-78]. If the driver has no pool and the database is a file, Room makes its own pool. In WAL mode, this pool has 4 readers and 1 writer[^rcm-android-87][^rcm-329].
 
