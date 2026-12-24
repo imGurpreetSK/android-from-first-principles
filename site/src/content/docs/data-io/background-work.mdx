@@ -210,6 +210,20 @@ Since Android 15, when an app enters the stopped state, for example after a forc
 
 Since Android 15, these rules apply to apps that target Android 15 or higher. `dataSync` and `mediaProcessing` foreground services can run for a total of 6 hours in 24 hours. Then the system calls `Service.onTimeout()`[^android-15-datasync]. A `BOOT_COMPLETED` receiver cannot start some types of foreground services, for example `dataSync` and `camera`[^android-15-boot].
 
+## Mental model
+
+The app does not keep its own scheduler. WorkManager writes each work request to its Room database, `WorkDatabase`, in the app, and `SystemJobScheduler` converts the request to a `JobInfo` for the platform JobScheduler. `JobStore` in `system_server` keeps the job, so the job stays after the app process dies. Controllers in `system_server` set the constraints of each job to satisfied or not satisfied: charging, network, Doze, quota and more. Doze holds back the jobs and alarms of all apps until the next maintenance window, so the work of many apps shares one wakeup. The standby bucket of the app limits how much its jobs can run. When a job is ready, `system_server` binds to `SystemJobService` with `BIND_AUTO_CREATE`. If the app process does not exist, the bind starts it. Then `onStartJob` runs on the main thread, and WorkManager runs the `Worker`.
+
+```mermaid
+flowchart LR
+  A["App: WorkManager.enqueue"] --> B["WorkDatabase (Room) in the app"]
+  B --> C["SystemJobScheduler: WorkSpec to JobInfo"]
+  C --> D["JobStore in system_server"]
+  D --> E["Controllers: charging, network, Doze, quota"]
+  E -->|"job is ready"| F["bind SystemJobService, start the process if necessary"]
+  F --> G["onStartJob: WorkManager runs the Worker"]
+```
+
 [^background-tasks-async]: Background tasks overview, "Asynchronous work": [https://developer.android.com/develop/background-work/background-tasks#asynchronous-work](https://developer.android.com/develop/background-work/background-tasks#asynchronous-work)
 [^background-tasks-scheduling]: Background tasks overview, "Task scheduling APIs": [https://developer.android.com/develop/background-work/background-tasks#background-work](https://developer.android.com/develop/background-work/background-tasks#background-work)
 [^doze-understand]: Optimize for Doze and App Standby, "Understand Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze)
