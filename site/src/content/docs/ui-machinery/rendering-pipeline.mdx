@@ -97,8 +97,10 @@ In native code, `RenderProxy::syncAndDrawFrame` calls `DrawFrameTask::drawFrame`
 
 On the render thread, `run` calls `syncFrameState`[^drawframetask-89]. `syncFrameState` calls `CanvasContext::prepareTree`. A comment says that `syncFrameState` returns false if the render thread ran out of texture cache space[^drawframetask-169]. The return value decides when the UI thread continues:
 
-- If `syncFrameState` returns true, `run` signals the UI thread before the draw[^drawframetask-125]. Then `run` calls `CanvasContext::draw`[^drawframetask-140].
+- If `syncFrameState` returns true, `run` signals the UI thread before the draw[^drawframetask-125].
 - If not, `run` signals the UI thread after the draw[^drawframetask-159].
+
+In both cases, `run` calls `CanvasContext::draw` only if the frame has no reason to skip[^drawframetask-140].
 
 `unblockUiThread` sends the signal[^drawframetask-219]. Thus the UI thread usually waits only for the sync. While the render thread draws frame N, the UI thread can record frame N + 1. The two threads do not make the work of one frame shorter. They split the work. If each part fits in one frame interval, a frame can start at each VSYNC.
 
