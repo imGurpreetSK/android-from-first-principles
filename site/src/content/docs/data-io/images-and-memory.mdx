@@ -181,6 +181,23 @@ Since Android 17, for apps that target Android 17: if the bitmaps of an AppWidge
 
 </GoDeeper>
 
+## Mental model
+
+A bitmap costs width × height × bytes per pixel. The size of the file does not change this cost. Thus control the three numbers before the decode. Read the bounds first. Then decode with a sample size or a target size, so that the full-size buffer never exists. Pick the config: `RGB_565` uses half the bytes of `ARGB_8888` for an opaque image, and `HARDWARE` keeps the pixels in graphics memory. The pixels of a software bitmap are in the native heap. The small Java object tells the runtime their size through `NativeAllocationRegistry`. Keep decoded bitmaps in a cache that counts bytes, not entries: an `LruCache` whose `sizeOf` returns `getAllocationByteCount()`, with a `maxSize` from the window size. When the app goes out of view, the system sends `TRIM_MEMORY_UI_HIDDEN`. Before the system freezes a cached app, it sends `TRIM_MEMORY_BACKGROUND`. At these levels, make the cache smaller or empty it.
+
+```mermaid
+flowchart TD
+  F["Encoded image"] --> B["Read the bounds: inJustDecodeBounds"]
+  B --> S["Pick inSampleSize or a target size"]
+  S --> D["Decode: allocate only the sampled pixels"]
+  D --> N["Native heap: software bitmap"]
+  D --> G["Graphics memory: HARDWARE bitmap"]
+  N --> C["LruCache: sizeOf returns getAllocationByteCount"]
+  G --> C
+  C -- "TRIM_MEMORY_UI_HIDDEN" --> R["Make the cache smaller"]
+  C -- "TRIM_MEMORY_BACKGROUND" --> E["evictAll"]
+```
+
 [^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
 [^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
 [^bitmapfactory-141]: BitmapFactory.java, lines 141–151: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141)
