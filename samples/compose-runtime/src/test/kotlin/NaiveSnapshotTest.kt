@@ -1,4 +1,5 @@
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class NaiveSnapshotTest {
@@ -50,4 +51,22 @@ class NaiveSnapshotTest {
 
         assertEquals(listOf(setOf(written)), applied)
     }
+
+    // region breaking
+    @Test
+    fun naiveSnapshot_losesUpdate_whenTwoSnapshotsApply() {
+        val state = NaiveState("start")
+        // A starts before B, so B has the higher id.
+        val a = takeMutableSnapshot()
+        val b = takeMutableSnapshot()
+        // Different values: the real code merges two equal writes with no conflict.
+        a.enter { state.value = "a" }
+        b.enter { state.value = "b" }
+
+        a.apply()
+        // B read "start", but A changed the state after the start of B. The apply still succeeds.
+        assertTrue(b.apply())
+        assertEquals("b", state.value)
+    }
+    // endregion
 }
