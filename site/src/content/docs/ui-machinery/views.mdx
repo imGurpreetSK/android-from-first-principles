@@ -21,6 +21,8 @@ drafted: ai
 edited_by: Gurpreet Singh
 ---
 
+import Snippet from '../../../components/Snippet.astro';
+
 ## The problem
 
 An app shows its UI as a tree of views. Before a view can draw, it must have a size and a position. The size of a parent can depend on its children, for example if the parent wraps its content. The position of a child depends on its parent.
@@ -31,5 +33,76 @@ A view asks for new passes with `requestLayout()`. Usually a view calls it on it
 
 This chapter builds the measure pass, the layout pass and `requestLayout()` from scratch. Then it shows a request that the naive design loses, and how `ViewRootImpl` catches it.
 
+## Build it naive
+
+The rebuild is a tree of nodes in plain Kotlin, in the module `samples/views`. It has no Android types. A node stands in for a view. `NaiveRoot` stands in for `ViewRootImpl`, the parent of the root view.
+
+### Measure specs
+
+A parent gives each child two measure specs: one for the width and one for the height. A spec has a mode and a size. The mode is one of three values[^draws-measure]:
+
+- `EXACTLY`: the child must use the size.
+- `AT_MOST`: the child can be as large as the size, but not larger.
+- `UNSPECIFIED`: the parent sets no limit.
+
+The rebuild packs the mode into the top 2 bits of an `Int` and the size into the low 30 bits. Thus a measure pass makes no spec objects. `View.MeasureSpec` uses the same shift and the same masks[^view-measurespec]. `resolve` gives the size that a node gets if it wants a size and its parent gives a spec:
+
+<Snippet file="views/src/main/kotlin/MeasureSpec.kt" region="spec" />
+
+### The node
+
+The parent of a node is another node or the root. A parent can take a layout request, and it can tell if it already has a request:
+
+<Snippet file="views/src/main/kotlin/Node.kt" region="parent" />
+
+A node has two flags:
+
+- The force-layout flag: the node needs a new measure and a new layout. A new node has this flag, because it has no size yet.
+- The layout-required flag: the next call to `layout()` must call `onLayout()`.
+
+`measure()` calls `onMeasure()` only if the node has the force-layout flag or a spec changed. `onMeasure()` calls `setMeasuredDimension()` with the size of the node. Then `measure()` sets the layout-required flag, because a new size can move the children:
+
+<Snippet file="views/src/main/kotlin/Node.kt" region="measure" />
+
+`layout()` stores the frame of the node: left, top, right and bottom, relative to the parent. It calls `onLayout()` only if the frame changed or the node has the layout-required flag. A parent lays out its children in `onLayout()`. At the end, `layout()` clears the force-layout flag:
+
+<Snippet file="views/src/main/kotlin/Node.kt" region="layout" />
+
+`requestLayout()` sets the force-layout flag. Then it calls `requestLayout()` on the parent, but only if the parent has no request. A parent with a request already sent its own request up to the root, so a second request adds nothing:
+
+<Snippet file="views/src/main/kotlin/Node.kt" region="request-layout" />
+
+### Two fake views
+
+`FakeFrame` stands in for a `FrameLayout` with one child. It takes the sizes of its specs. It gives its child `AT_MOST` specs, so the child can be as large as the frame, but not larger. In `onLayout()`, it puts the child at 0,0:
+
+<Snippet file="views/src/main/kotlin/FakeViews.kt" region="frame" />
+
+`FakeText` stands in for a `TextView`. Each character is 10 px wide, and the line is 20 px high. New text calls `requestLayout()`, because new text can need a new size:
+
+<Snippet file="views/src/main/kotlin/FakeViews.kt" region="text" />
+
+### The root
+
+`NaiveRoot` is the parent of the content node. A request that gets to the root sets `layoutRequested` and schedules a frame. A test calls `doFrame()` for each frame:
+
+<Snippet file="views/src/main/kotlin/NaiveRoot.kt" region="root" />
+
+`doFrame()` clears the request before the passes, so that a request during the passes can schedule a new frame. Then it runs one measure pass with `EXACTLY` specs of the root size, and one layout pass:
+
+<Snippet file="views/src/main/kotlin/NaiveRoot.kt" region="traversal" />
+
+The tests use the tree root → `FakeFrame` → `FakeText("Hi")`:
+
+<Snippet file="views/src/test/kotlin/NaiveRootTest.kt" region="setup" />
+
+A test runs one frame, sets the text "Hello" and runs a second frame:
+
+<Snippet file="views/src/test/kotlin/NaiveRootTest.kt" region="next-frame" />
+
+After the first frame, no node has a request. The new text sets the force-layout flag of the text node. The frame has no request, so the request goes up through the frame to the root, and the root schedules a frame. In the second frame, the frame and the text have the force-layout flag, so both run `onMeasure()`. The text gets the width of "Hello", 50 px.
+
 [^draws]: How Android draws views: [https://developer.android.com/guide/topics/ui/how-android-draws](https://developer.android.com/guide/topics/ui/how-android-draws)
 [^draws-layout]: How Android draws views, "Initiate a layout pass": [https://developer.android.com/guide/topics/ui/how-android-draws#layout](https://developer.android.com/guide/topics/ui/how-android-draws#layout)
+[^draws-measure]: How Android draws views, "Initiate a measure pass": [https://developer.android.com/guide/topics/ui/how-android-draws#measure](https://developer.android.com/guide/topics/ui/how-android-draws#measure)
+[^view-measurespec]: View.java, lines 31986–32076: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#31986](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#31986)
