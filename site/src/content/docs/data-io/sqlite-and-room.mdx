@@ -142,6 +142,19 @@ The `android-17.0.0_r1` tag has the build ID `CP2A.260605.016`[^buildid-21]. The
 
 </GoDeeper>
 
+## Mental model
+
+A Room DAO write runs in a transaction. Inside the transaction, SQLite triggers set a flag in `room_table_modification_log` for each changed table, and no observer runs. After the outermost transaction ends, Room starts one refresh. The refresh reads and resets the flags, and it increments the version of each changed table. Then the `Flow` of each DAO query on a changed table runs its query again and emits the new rows. Under Room, the platform `SQLiteDatabase` gives each thread its own session. In WAL mode, its pool has one primary connection for writes and non-primary connections for reads.
+
+```mermaid
+flowchart LR
+  write["DAO write in a transaction"] --> trig["Triggers set invalidated = 1"]
+  trig --> txend["The outermost transaction ends"]
+  txend --> refresh["One refresh reads and resets the flags"]
+  refresh --> ver["New version of each changed table"]
+  ver --> flow["The DAO Flow runs its query again"]
+```
+
 [^openhelper-406]: SQLiteOpenHelper.java, lines 406–440: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#406)
 [^db-1363]: SQLiteDatabase.java, lines 1363–1374: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1363)
 [^room-releases]: Room releases, "Version 2.8.5": [https://developer.android.com/jetpack/androidx/releases/room#2.8.5](https://developer.android.com/jetpack/androidx/releases/room#2.8.5)
