@@ -30,3 +30,23 @@ device: false
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A composable reads state. `mutableStateOf` creates an observable `MutableState`. A change to its `value` schedules recomposition of each composable function that reads `value`[^state-doc]. Thus the runtime must know which composable read which state object.
+
+The runtime must also keep the writes of a composition apart from the rest of the app until the composition ends. Recomposition is optimistic. If a parameter changes before a recomposition ends, Compose can cancel the recomposition and discard its UI tree[^mm-optimistic]. Composable functions can run in any order[^mm-any-order]. Today they cannot run in parallel. The guide says that, in the future, Compose can run them on many threads[^mm-parallel].
+
+The Compose runtime solves both problems with snapshots. A snapshot keeps the values of state objects. In a snapshot, each state object has the value of the start of the snapshot, unless code in the snapshot changes it. While a thread is in the `enter` block of a snapshot, each state object gives the values of that snapshot on that thread[^snapshot-43]. Composition keeps its changes in a mutable snapshot, and applies them to the global state later. A mutable snapshot takes a read observer and a write observer. Composition, layout and draw use the read observer to know when to update[^snapshot-388].
+
+Two snapshots can write the same state object. The [unidirectional data flow chapter](/state-survival/unidirectional-data-flow/) showed a lost update: two writers change one value, and one write disappears. Snapshots can lose a write in the same way, unless the apply of a snapshot checks for a conflict.
+
+[^state-doc]: State and Jetpack Compose, "State in composables": [https://developer.android.com/develop/ui/compose/state#state-in-composables](https://developer.android.com/develop/ui/compose/state#state-in-composables)
+[^mm-optimistic]: Thinking in Compose, "Recomposition is optimistic": [https://developer.android.com/develop/ui/compose/mental-model#optimistic](https://developer.android.com/develop/ui/compose/mental-model#optimistic)
+[^mm-any-order]: Thinking in Compose, "Composable functions can execute in any order": [https://developer.android.com/develop/ui/compose/mental-model#any-order](https://developer.android.com/develop/ui/compose/mental-model#any-order)
+[^mm-parallel]: Thinking in Compose, "Composable functions could run in parallel": [https://developer.android.com/develop/ui/compose/mental-model#parallel](https://developer.android.com/develop/ui/compose/mental-model#parallel)
+[^snapshot-43]: Snapshot.kt, lines 43–51: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#43](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#43)
+[^snapshot-388]: Snapshot.kt, lines 388–420: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#388](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#388)
