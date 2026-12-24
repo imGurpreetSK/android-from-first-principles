@@ -80,7 +80,7 @@ An interceptor gets a chain. A chain holds the full list of interceptors and the
 
 <Snippet file="networking/src/main/kotlin/Chain.kt" region="chain" />
 
-Thus an interceptor can run code before and after the rest of the chain. It can also give the rest of the chain a different request. Two tests check this. The interceptors run in list order. The next interceptor gets the request that the earlier interceptor passed to `proceed()`.
+Thus an interceptor can run code before and after the rest of the chain. It can also give the rest of the chain a different request. Two tests check the chain. The interceptors run in list order. The next interceptor gets the request that the earlier interceptor passed to `proceed()`.
 
 The network is fake. `FakeNetwork` counts each connect. `Connection` stands in for a socket after the handshakes. Its `send()` returns the path of the URL as the body:
 
