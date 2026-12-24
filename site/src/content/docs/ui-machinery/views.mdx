@@ -201,6 +201,91 @@ flowchart TD
   check -- no --> draw
 ```
 
+## Try it
+
+### 1. Fix the rebuild
+
+Add the fix of `ViewRootImpl` to the rebuild:
+
+- Give `NaiveRoot` an `inLayout` flag and a list of requesters. Set `inLayout` to true before the layout pass, and set it to false after the pass.
+- In `Node.requestLayout()`, go up the parents to the root. If the root is in a layout pass, add the node to the list of requesters.
+- After the layout pass, keep each requester that still has its layout request. If you keep no requester, stop. Otherwise, call `requestLayout()` on each requester again. Then clear the request and the scheduled frame of the root, and run a second measure pass and a second layout pass.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :views:test
+```
+
+The breaking test fails, because the text gets the width of "Hello" in the second pass. The other tests pass. The Gradle output includes these lines:
+
+```
+LostRequestTest > naiveLayout_losesRequest_whenParentRequestsChildDuringLayout() FAILED
+    org.opentest4j.AssertionFailedError at LostRequestTest.kt:26
+
+20 tests completed, 1 failed
+```
+
+### 2. See the second layout pass
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `views` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installViewsRelease
+```
+
+The flavor has one Activity, `ViewsActivity`. Its content view is a `FrameLayout` subclass with one `TextView`. In its first `onLayout()` call, after `super.onLayout()`, the frame calls `requestLayout()` on the `TextView`. Start the Activity, and print the warnings with the tag `View`:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.views/io.github.imgurpreetsk.afp.launchapp.ViewsActivity
+adb logcat -d -s View:W
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… requestLayout() improperly called by android.widget.TextView{…} during layout: running second layout pass
+```
+
+`performLayout()` writes this warning for each requester that still has its layout request after the layout pass. Then it runs the second pass[^viewrootimpl-5569][^viewrootimpl-5575]. The text after "called by" is the `View.toString()` text of the `TextView`[^view-7163].
+
+### 3. Read the specs and the frames
+
+The frame logs the two specs of each `onMeasure()` call with `MeasureSpec.toString()`[^view-32101], and the frame of each `onLayout()` call. Print the lines with the tag `ViewsDemo`:
+
+```sh
+adb logcat -d -s ViewsDemo
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… onMeasure width MeasureSpec: EXACTLY …, height MeasureSpec: EXACTLY …
+…
+… onLayout …,…-…,…
+… onMeasure width MeasureSpec: EXACTLY …, height MeasureSpec: EXACTLY …
+… onLayout …,…-…,…
+```
+
+The log has at least two `onMeasure()` calls. Each spec is `EXACTLY`. The window of the Activity is `MATCH_PARENT`, so the root view gets `EXACTLY` specs[^viewrootimpl-5704]. The content view and the frame are `MATCH_PARENT` children of `EXACTLY` parents, so they also get `EXACTLY` specs[^viewgroup-7191]. The last `onMeasure()` call comes from the second layout pass of prompt 2. The fix clears the stale flag of the `TextView`[^viewrootimpl-5625]. Then the new request of the `TextView` sets `PFLAG_FORCE_LAYOUT` on the frame and on each parent above it[^view-28744]. With this flag, `measure()` calls `onMeasure()` and does not use the measure cache[^view-28821].
+
+Print the view tree of the Activity:
+
+```sh
+adb shell dumpsys activity top
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+View Hierarchy:
+  …
+          io.github.imgurpreetsk.afp.launchapp.ViewsActivity$LoggingFrame{… … … …,…-…,…}
+            android.widget.TextView{… … … …,…-…,…}
+```
+
+`ViewRootImpl.dump()` prints `View Hierarchy:` and then the `View.toString()` text of each view. Each level of the tree adds two spaces[^viewrootimpl-10801]. The text has the class name, the flags of the view and the frame `left,top-right,bottom`[^view-7163]. Each frame is relative to the parent of the view[^view-26034].
+
 [^draws]: How Android draws views: [https://developer.android.com/guide/topics/ui/how-android-draws](https://developer.android.com/guide/topics/ui/how-android-draws)
 [^draws-layout]: How Android draws views, "Initiate a layout pass": [https://developer.android.com/guide/topics/ui/how-android-draws#layout](https://developer.android.com/guide/topics/ui/how-android-draws#layout)
 [^draws-measure]: How Android draws views, "Initiate a measure pass": [https://developer.android.com/guide/topics/ui/how-android-draws#measure](https://developer.android.com/guide/topics/ui/how-android-draws#measure)
@@ -252,3 +337,7 @@ flowchart TD
 [^view-24313]: View.java, lines 24313–24339: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#24313](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#24313)
 [^viewgroup-4686]: ViewGroup.java, lines 4686–4691: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4686](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4686)
 [^view-25497]: View.java, lines 25497–25508: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#25497](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#25497)
+[^view-26034]: View.java, lines 26034–26037: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26034](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#26034)
+[^view-7163]: View.java, lines 7163–7210: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#7163](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#7163)
+[^view-32101]: View.java, lines 32101–32118: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#32101](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#32101)
+[^viewrootimpl-10801]: ViewRootImpl.java, lines 10801–10830: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#10801](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#10801)
