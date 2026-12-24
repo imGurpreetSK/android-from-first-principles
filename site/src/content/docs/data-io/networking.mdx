@@ -135,11 +135,12 @@ The position in the list makes the difference between the two types of intercept
 
 ### The pool fixes the flaw
 
-Before OkHttp connects, `RealRoutePlanner.plan()` tries three connections in order[^realrouteplanner-65]:
+Before OkHttp connects, `RealRoutePlanner.plan()` tries these options in order[^realrouteplanner-65]:
 
 1. The connection that the call already has.
 2. A connection from the pool.
-3. A new connection. After the DNS lookup, the planner looks in the pool again with the IP addresses.
+3. A deferred plan, which an earlier connect attempt of the call left[^fastfallbackexchangefinder-99].
+4. A new connection. After the DNS lookup, the planner looks in the pool again with the IP addresses.
 
 The pool gives the call a connection only if the connection is eligible for the address of the call[^realconnectionpool-84]. A connection is eligible if it has room for one more call and the address fields other than the host are equal. If the host is also equal, the connection can carry the call[^realconnection-183]. The call limit of a new connection is 1[^realconnection-117]. Only HTTP/2 changes it, so an HTTP/1.1 connection carries one call at a time[^realconnection-175][^realconnection-334].
 
@@ -387,6 +388,7 @@ adb logcat -d -s Networking
 [^dispatcher-105]: Dispatcher.kt, lines 105–112: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L105-L112](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L105-L112)
 [^realcall-577]: RealCall.kt, lines 577–590: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L577-L590](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L577-L590)
 [^realrouteplanner-65]: RealRoutePlanner.kt, lines 65–85: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L65-L85](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L65-L85)
+[^fastfallbackexchangefinder-99]: FastFallbackExchangeFinder.kt, lines 99–103: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L99-L103](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L99-L103)
 [^realconnectionpool-84]: RealConnectionPool.kt, lines 84–110: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L84-L110](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L84-L110)
 [^realconnection-183]: RealConnection.kt, lines 183–227: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L183-L227](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L183-L227)
 [^realconnection-117]: RealConnection.kt, line 117: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L117](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L117)
