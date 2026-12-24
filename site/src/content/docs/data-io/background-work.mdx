@@ -140,7 +140,7 @@ Since Android 14, these rules apply to apps that target Android 14 or higher. If
 - Doze does not hold the job, and the system does not restrict the app in the background.
 - The constraints of the job are satisfied, or the deadline of the job has passed.
 
-A periodic job cannot run more often than its period. The minimum period is 15 minutes[^jobinfo-210].
+A periodic job runs at most one time in each period[^jobinfo-1830]. The minimum period is 15 minutes[^jobinfo-210].
 
 Since Android 11, if an app is debuggable and calls the JobScheduler API more often than the rate limits, the call returns `RESULT_FAILURE`[^android-11-jobscheduler].
 
@@ -405,6 +405,7 @@ adb shell dumpsys battery reset
 [^jobstatus-467]: JobStatus.java, lines 467–470: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#467](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#467)
 [^jobschedulerservice-4377]: JobSchedulerService.java, lines 4377–4378: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerService.java#4377](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerService.java#4377)
 [^jobstatus-2929]: JobStatus.java, lines 2929–2947: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#2929](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/job/controllers/JobStatus.java#2929)
+[^jobinfo-1830]: JobInfo.java, lines 1830–1834: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/framework/java/android/app/job/JobInfo.java#1830](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/framework/java/android/app/job/JobInfo.java#1830)
 [^jobinfo-210]: JobInfo.java, line 210: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/framework/java/android/app/job/JobInfo.java#210](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/framework/java/android/app/job/JobInfo.java#210)
 [^android-11-jobscheduler]: Android 11 behavior changes, "JobScheduler API call limits debugging": [https://developer.android.com/about/versions/11/behavior-changes-all#jobscheduler_quotas](https://developer.android.com/about/versions/11/behavior-changes-all#jobscheduler_quotas)
 [^android-13-prefetch]: Android 13 behavior changes, "Improve prefetch job handling using JobScheduler": [https://developer.android.com/about/versions/13/behavior-changes-all#prefetch-job-handling](https://developer.android.com/about/versions/13/behavior-changes-all#prefetch-job-handling)
