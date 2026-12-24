@@ -72,4 +72,18 @@ class NaiveSchedulerTest {
         assertEquals(3, device.wakeups) // One wakeup for each job, not one for all three.
     }
     // endregion
+
+    // region process-death
+    @Test
+    fun naiveScheduler_losesJob_whenProcessRestarts() {
+        val device = Device()
+        val oldProcess = Process(clock)
+        scheduler(device, oldProcess).schedule("upload", runAt = 10)
+        clock.advanceTo(5)
+        oldProcess.kill()
+        scheduler(device, Process(clock)) // The restarted process starts with an empty list of jobs.
+        clock.advanceTo(60)
+        assertEquals(emptyList<String>(), ran)
+    }
+    // endregion
 }
