@@ -204,6 +204,22 @@ At `android-16.0.0_r1`, the compat change `DISABLE_OPT_OUT_EDGE_TO_EDGE` is on f
 
 </GoDeeper>
 
+## Mental model
+
+Each `Layout` is a node, and its modifiers wrap it from the outside in. Constraints go down: from the parent, through each layout modifier from left to right, to the measure policy of the node. Sizes come back up the same path. A layout modifier gets the constraints of the modifier to its left, so the order of the modifiers changes the result. The measure policy measures each child one time. A second measure of a child throws. If a parent needs the size of a child before the measure, it asks for an intrinsic size. So one layout pass visits each node one time, and the time of the pass grows linearly with the count of nodes.
+
+```mermaid
+flowchart TD
+  parent["Parent measure policy"] -->|"constraints"| pad["padding: offset the constraints"]
+  pad -->|"smaller constraints"| size["size: clamp the target size"]
+  size -->|"exact constraints"| policy["Measure policy of the node"]
+  policy -->|"constraints, one measure for each child"| child["Child node"]
+  child -->|"size"| policy
+  policy -->|"size"| size
+  size -->|"size"| pad
+  pad -->|"size + padding"| parent
+```
+
 [^phases-composition]: Compose phases, "Composition": [https://developer.android.com/develop/ui/compose/phases#composition](https://developer.android.com/develop/ui/compose/phases#composition)
 [^phases-layout]: Compose phases, "Layout": [https://developer.android.com/develop/ui/compose/phases#layout](https://developer.android.com/develop/ui/compose/phases#layout)
 [^constraints-modifiers-ui]: Constraints and modifier order, "Modifiers in the UI tree": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui)
