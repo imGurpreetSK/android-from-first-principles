@@ -192,6 +192,137 @@ flowchart LR
   del --> prefs["shared_prefs/name.xml"]
 ```
 
+## Try it
+
+### 1. Fix the rebuild
+
+Change `NaiveKeyValueFile` so that it has the two fixes of the real code:
+
+- In `put`, write the map to a scratch file, `<file>.tmp`. Then move the scratch file over the file with `java.nio.file.Files.move` and the options `ATOMIC_MOVE` and `REPLACE_EXISTING`.
+- In `update`, run the updates one at a time. Put each update in a queue. If no update runs, take the updates from the queue one after the other, as `SimpleActor` does. Do not use a lock, because the test runs the second update from inside the first update, on the same thread.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :files-and-datastore:test
+```
+
+The two breaking tests fail, because the flaws are gone. The three other tests pass, so the store still writes and loads each key. The Gradle output includes these lines:
+
+```
+NaiveKeyValueFileTest > naiveStore_losesAllKeys_whenWriteCrashesMidway() FAILED
+    org.opentest4j.AssertionFailedError at NaiveKeyValueFileTest.kt:42
+
+NaiveKeyValueFileTest > naiveStore_losesUpdate_whenTwoIncrementsInterleave() FAILED
+    org.opentest4j.AssertionFailedError at NaiveKeyValueFileTest.kt:73
+
+5 tests completed, 2 failed
+```
+
+### 2. See the data directory
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `filesAndDatastore` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installFilesAndDatastoreRelease
+```
+
+The flavor adds one activity, `FilesAndDatastoreActivity`, in Java. In `onCreate`, it writes `greeting=hello` with `commit()` to the SharedPreferences with the name `settings`. Then it writes `greeting=hello` with a Preferences DataStore with the name `settings`, and logs one line when the DataStore write ends. The process keeps one DataStore for the file, in a static field.
+
+Start the activity, and read its log:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/io.github.imgurpreetsk.afp.launchapp.FilesAndDatastoreActivity
+adb logcat -d -s FilesAndDatastore
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I FilesAndDatastore: SharedPreferences commit returned true
+… I FilesAndDatastore: DataStore write ended: greeting=hello
+```
+
+Each log line starts with the date, the time, the PID and the thread ID. The block shows them as `…`. If the line `DataStore write ended` does not show, run `adb logcat -d -s FilesAndDatastore` again. Do not run the next commands before the line shows.
+
+The data directory has the mode 0700, and the app UID owns it[^installd-859][^installd-876]. Thus the shell user cannot list it. Run `adb root`, so that the next commands run as root. Then list the data directory:
+
+```sh
+adb root
+adb shell ls -ldn /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+drwx------ … … … … … … /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore
+```
+
+With `-n`, `ls` shows the owner and the group as numbers. The block shows the link count, the owner, the group, the size, the date and the time as `…`. The owner and the group are the same number, the app UID[^installd-876][^installd-806]. The mode is `drwx------` (0700), because the flavor targets API level 37, and 37 is 24 or higher[^installd-113][^installd-859]. The path is under `/data/user/0`[^utils-124][^utils-190].
+
+List the directories in the data directory:
+
+```sh
+adb shell ls -lan /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+total …
+drwx------ … … … … … … .
+… … … … … … … ..
+drwxrws--x … … … … … … cache
+drwxrws--x … … … … … … code_cache
+drwxrwx--x … … … … … … files
+drwxrwx--x … … … … … … shared_prefs
+```
+
+- `cache` and `code_cache` have the mode `drwxrws--x` (02771). installd made them. The app UID is their owner, and the cache GID of the app is their group, so the two numbers are different[^installd-806][^installd-858].
+- `files` and `shared_prefs` have the mode `drwxrwx--x` (0771). `ContextImpl` made them when the activity asked for them[^contextimpl-900][^contextimpl-804][^contextimpl-856][^contextimpl-867].
+
+### 3. Read the files of the two writes
+
+List the directory of SharedPreferences and the directory of DataStore:
+
+```sh
+adb shell ls -ln /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/shared_prefs/ /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/files/datastore/
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+/data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/files/datastore/:
+total …
+… … … … … … … settings.preferences_pb
+
+/data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/shared_prefs/:
+total …
+-rw-rw---- … … … … … … settings.xml
+```
+
+- SharedPreferences keeps the map in `shared_prefs/settings.xml`[^contextimpl-1045].
+- The Preferences DataStore keeps its data in `files/datastore/settings.preferences_pb`[^datastorefile-34][^prefdsfile-37].
+- No `.bak` file stays, because `writeToFile` deletes the backup after the write[^spi-843]. No `.tmp` file stays, because `FileStorage` moves the scratch file over the real file[^filestorage-105].
+- `settings.xml` has the mode `-rw-rw----` (0660). After the write, `writeToFile` calls `setFilePermissionsFromMode`[^spi-822]. That method gives the owner and the group read and write access. It gives others access only for `MODE_WORLD_READABLE` or `MODE_WORLD_WRITEABLE`[^contextimpl-3946].
+
+Read the XML file:
+
+```sh
+adb shell cat /data/user/0/io.github.imgurpreetsk.afp.launchapp.filesAndDatastore/shared_prefs/settings.xml
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+<?xml …?>
+<map>
+    <string name="greeting">hello</string>
+</map>
+```
+
+The file is one XML document that holds the whole map. `writeToFile` writes it with `XmlUtils.writeMapXml`[^spi-813].
+
 [^data-storage]: Data and file storage overview: [https://developer.android.com/training/data-storage](https://developer.android.com/training/data-storage)
 [^installd-113]: InstalldNativeService.cpp, line 113: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113)
 [^installd-859]: InstalldNativeService.cpp, line 859: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859)
@@ -262,3 +393,6 @@ flowchart LR
 [^datastore-write]: DataStore, "Write to DataStore": [https://developer.android.com/topic/libraries/architecture/datastore#write](https://developer.android.com/topic/libraries/architecture/datastore#write)
 [^spc-50]: SingleProcessCoordinator.kt, lines 50–54: [https://android.googlesource.com/platform/frameworks/support/+/de4cda56f812357e582b3e1aa32bc737636614a2/datastore/datastore-core/src/commonMain/kotlin/androidx/datastore/core/SingleProcessCoordinator.kt#50](https://android.googlesource.com/platform/frameworks/support/+/de4cda56f812357e582b3e1aa32bc737636614a2/datastore/datastore-core/src/commonMain/kotlin/androidx/datastore/core/SingleProcessCoordinator.kt#50)
 [^datastoreimpl-456]: DataStoreImpl.kt, lines 456–476: [https://android.googlesource.com/platform/frameworks/support/+/de4cda56f812357e582b3e1aa32bc737636614a2/datastore/datastore-core/src/commonMain/kotlin/androidx/datastore/core/DataStoreImpl.kt#456](https://android.googlesource.com/platform/frameworks/support/+/de4cda56f812357e582b3e1aa32bc737636614a2/datastore/datastore-core/src/commonMain/kotlin/androidx/datastore/core/DataStoreImpl.kt#456)
+[^spi-822]: SharedPreferencesImpl.java, line 822: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#822](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#822)
+[^contextimpl-3946]: ContextImpl.java, lines 3946–3961: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ContextImpl.java#3946](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ContextImpl.java#3946)
+[^spi-813]: SharedPreferencesImpl.java, line 813: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#813](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/SharedPreferencesImpl.java#813)
