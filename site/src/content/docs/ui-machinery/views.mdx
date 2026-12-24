@@ -20,3 +20,16 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+## The problem
+
+An app shows its UI as a tree of views. Before a view can draw, it must have a size and a position. The size of a parent can depend on its children, for example if the parent wraps its content. The position of a child depends on its parent.
+
+Android finds the sizes and the positions in two passes over the tree: a measure pass and a layout pass. Each pass goes from the top of the tree down. In the measure pass, each parent pushes size limits down to its children, and each view stores its measured size. In the layout pass, each parent puts its children at positions, with the sizes from the measure pass[^draws]. Then Android draws the tree. It draws a parent before its children, so the parent is behind them[^draws].
+
+A view asks for new passes with `requestLayout()`. Usually a view calls it on itself when it can no longer fit in its bounds[^draws-layout]. The request must go up the tree to the root, and the root must schedule the passes. If a request stops before the root, the view keeps its old size on the screen.
+
+This chapter builds the measure pass, the layout pass and `requestLayout()` from scratch. Then it shows a request that the naive design loses, and how `ViewRootImpl` catches it.
+
+[^draws]: How Android draws views: [https://developer.android.com/guide/topics/ui/how-android-draws](https://developer.android.com/guide/topics/ui/how-android-draws)
+[^draws-layout]: How Android draws views, "Initiate a layout pass": [https://developer.android.com/guide/topics/ui/how-android-draws#layout](https://developer.android.com/guide/topics/ui/how-android-draws#layout)
