@@ -45,7 +45,7 @@ The app does two kinds of work for each frame:
 
 In Android, the UI thread is the main thread of the app. If the UI thread does both kinds of work, the work of one frame must fit in one frame interval. If the work does not fit, the UI thread is still busy at the next VSYNC. Then the next frame starts late.
 
-Android has its own rule for a late frame. `JankTracker` marks a frame as janky if the GPU completes the frame at or after its deadline[^jank-tracker-209]. This chapter calls such a frame a jank frame.
+Android has its own rule for a late frame. `JankTracker` counts a frame as late if the GPU completes the frame at or after its deadline[^jank-tracker-209][^jank-tracker-218]. This chapter calls such a frame a jank frame.
 
 This chapter builds a renderer that records and draws each frame on the UI thread, and shows where it breaks. Then it shows how Android splits the work between the UI thread and a render thread, and how `JankTracker` finds the jank frames.
 
