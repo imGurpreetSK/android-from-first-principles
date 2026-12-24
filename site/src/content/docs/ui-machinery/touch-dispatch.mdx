@@ -226,6 +226,156 @@ flowchart TD
   vg -->|"intercept: CANCEL to the target"| parent["onTouchEvent of the parent"]
 ```
 
+## Try it
+
+### 1. Store the target in the rebuild
+
+Change `NaiveDispatcher` so that it hit-tests only on `DOWN`. Store the node that the hit test finds. Send each later event to the stored node. Clear the stored node after `UP` or `CANCEL`. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :touch-dispatch:test
+```
+
+The breaking test fails, because A now gets `MOVE` and `UP`, and A is no longer pressed. The other four tests pass. The Gradle output includes these lines:
+
+```
+NaiveDispatcherTest > naiveDispatch_leavesChildPressed_whenFingerMovesToSibling() FAILED
+    org.opentest4j.AssertionFailedError at NaiveDispatcherTest.kt:53
+
+5 tests completed, 1 failed
+```
+
+Then add the intercept. Give `Node` an `onInterceptTouchEvent`. Make the root intercept a `MOVE` that is more than a touch slop from the `DOWN`. When the root intercepts, send `CANCEL` to the stored node, and store the root. Write a test: `DOWN` in A, and then a `MOVE` past the touch slop. A must get `CANCEL`, and the root must get the later events.
+
+### 2. Follow a tap from the kernel to the window
+
+Start an emulator with the system image of the checked stamp. Show the raw events of the input devices, with labels (`-l`) and time stamps (`-t`)[^getevent-live]. Run this command:
+
+```sh
+adb shell getevent -lt
+```
+
+If `getevent` cannot open the devices in `/dev/input`, run `adb root` first. Tap the emulator screen one time. Then stop `getevent` with Ctrl+C.
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+[ …] …: EV_ABS ABS_MT_TRACKING_ID …
+[ …] …: EV_ABS ABS_MT_POSITION_X …
+[ …] …: EV_ABS ABS_MT_POSITION_Y …
+…
+[ …] …: EV_SYN SYN_REPORT …
+…
+[ …] …: EV_ABS ABS_MT_TRACKING_ID ffffffff
+…
+[ …] …: EV_SYN SYN_REPORT …
+```
+
+Each line is one raw event of the kernel: the type, the code and the value. The touchscreen reports a contact with the Linux multi-touch protocol: a tracking ID and the X and Y position of the contact. `SYN_REPORT` ends one report. In the example of the getevent page, the tracking ID `ffffffff` comes when the fingers go up[^getevent-live]. EventHub reads these events, before InputReader makes a motion event of them.
+
+Install and start the `touchDispatch` flavor of the launch app. From the repo root, run:
+
+```sh
+samples/gradlew -p samples :launch-app:installTouchDispatchRelease
+adb shell am start -n io.github.imgurpreetsk.afp.launchapp.touchDispatch/io.github.imgurpreetsk.afp.launchapp.TouchDispatchActivity
+```
+
+Print the state of the input system:
+
+```sh
+adb shell dumpsys input
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+Input Reader State (Nums of device: …):
+…
+Input Dispatcher State:
+…
+  Display: …
+  …
+    Windows:
+      0: …
+      …
+…
+  Connections:
+    …: channelName='…', status=…, isFocusMonitor=…, responsive=…
+    …
+```
+
+- The InputReader part gives the number of input devices, and then lists them[^inputreader-983].
+- The InputDispatcher part has a list of windows for each display[^inputdispatcher-5499]. The window of `TouchDispatchActivity` is in that list.
+- `Connections` has one line for each input channel of the dispatcher. If a connection has events in its outbound queue or its wait queue, the dump lists them[^inputdispatcher-7694].
+
+### 3. Watch a parent take the gesture
+
+The `touchDispatch` flavor shows one child view in a parent ViewGroup. The Activity, the parent and the child log their touch calls with the tag `TouchDispatch`. `MotionEvent.actionToString` gives the name of each action, for example `ACTION_DOWN`[^motionevent-4246]. The parent intercepts a vertical move that is larger than the touch slop. The child returns true for `ACTION_DOWN`, so it becomes the touch target.
+
+In one terminal, show the log:
+
+```sh
+adb logcat -s TouchDispatch
+```
+
+In a second terminal, tap the screen:
+
+```sh
+adb shell input tap 540 1200
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_DOWN returns false
+… D TouchDispatch: child.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: child.onTouchEvent ACTION_DOWN
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_UP returns false
+… D TouchDispatch: child.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: child.onTouchEvent ACTION_UP
+```
+
+The Activity sees each event first[^activity-4670]. The parent asks `onInterceptTouchEvent` for each event, because the child is its touch target[^viewgroup-2781]. The child gets the whole gesture.
+
+Then swipe up by 600 pixels in 300 ms:
+
+```sh
+adb shell input swipe 540 1200 540 600 300
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_DOWN returns false
+… D TouchDispatch: child.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: child.onTouchEvent ACTION_DOWN
+…
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_MOVE returns true
+… D TouchDispatch: child.dispatchTouchEvent ACTION_CANCEL
+… D TouchDispatch: child.onTouchEvent ACTION_CANCEL
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.onTouchEvent ACTION_MOVE
+…
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.onTouchEvent ACTION_UP
+```
+
+- Before the move passes the touch slop, the child gets each `ACTION_MOVE`. The number of these moves can change between runs.
+- The first move past the touch slop makes `onInterceptTouchEvent` return true. The child gets that event as `ACTION_CANCEL`, and the parent removes the child as touch target[^viewgroup-2933].
+- The later events go to `onTouchEvent` of the parent. The parent does not call `onInterceptTouchEvent` for them[^viewgroup-2781][^viewgroup-2918].
+
 [^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
 [^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
 [^viewgroup-2839]: ViewGroup.java, lines 2839–2849: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839)
@@ -303,3 +453,8 @@ flowchart TD
 [^hitpathtracker-445]: HitPathTracker.kt, lines 445–469: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt#445](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt#445)
 [^compose-propagation]: Understand gestures, "Event propagation": [https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-propagation](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-propagation)
 [^compose-consumption]: Understand gestures, "Event consumption": [https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-consumption](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-consumption)
+[^getevent-live]: getevent, "Show live events": [https://source.android.com/docs/core/interaction/input/getevent#showing-live-events](https://source.android.com/docs/core/interaction/input/getevent#showing-live-events)
+[^inputreader-983]: InputReader.cpp, line 983: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#983](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#983)
+[^inputdispatcher-5499]: InputDispatcher.cpp, lines 5499–5521: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#5499](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#5499)
+[^inputdispatcher-7694]: InputDispatcher.cpp, lines 7694–7721: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7694](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7694)
+[^motionevent-4246]: MotionEvent.java, lines 4246–4257: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#4246](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#4246)
