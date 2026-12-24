@@ -43,3 +43,22 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A touch on the screen is not one event. It is a gesture: a stream of motion events. A gesture starts with `ACTION_DOWN`. `ACTION_MOVE` events report the movement of the finger. The gesture ends with `ACTION_UP` when the last finger goes up, or with `ACTION_CANCEL`[^motionevent-145].
+
+The events of one gesture must go to one view. For example, a view can show a pressed state while the finger is down. If the view does not get the end of the gesture, it stays pressed. A list must also take a gesture from a child when the user starts to scroll.
+
+Thus the system must answer two questions for each event:
+
+- Which window gets the event? The windows of other apps can be on the screen too, for example overlays[^android-12-untrusted].
+- Which view in that window gets the event?
+
+The simple answer is: the view under the finger. This chapter builds a dispatcher with that rule and shows where it breaks. Then it shows how the platform answers the two questions.
+
+[^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
+[^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
