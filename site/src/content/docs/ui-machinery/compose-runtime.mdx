@@ -177,6 +177,48 @@ flowchart TD
   marked -->|"withFrameNanos: next Choreographer frame"| pass
 ```
 
+## Try it
+
+### 1. Check for a conflict
+
+Change `NaiveSnapshot.apply` as `innerApplyLocked` does:
+
+1. In `NaiveState`, add a function `changedSince(snapshot: NaiveSnapshot): Boolean`. Make it return true if `readable(Int.MAX_VALUE, openIds)` is not the same record as `readable(snapshot.id, snapshot.invalid + snapshot.id)`. Compare the two records with `!==`. The first record is the current global record. The second record is the record at the start of the snapshot.
+2. At the start of `apply`, return false if `changedSince(this)` is true for a state in `modified`.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :compose-runtime:test
+```
+
+The breaking test fails, because the second apply now returns false, as the real apply returns `SnapshotApplyResult.Failure`[^snapshot-1133]. The other six tests pass, because in them no other snapshot writes a state after the start of the snapshot that applies. The Gradle output includes these lines:
+
+```
+NaiveSnapshotTest > naiveSnapshot_losesUpdate_whenTwoSnapshotsApply() FAILED
+    org.opentest4j.AssertionFailedError at NaiveSnapshotTest.kt:68
+
+7 tests completed, 1 failed
+```
+
+### 2. Merge equal values
+
+Keep the change of prompt 1. Then add the first rule of `mergeRecords`: if the current value and the applied value are equivalent, the apply has no conflict.
+
+1. In `changedSince`, also compare the values. Return true only if the two records differ and the value of the current global record is not equal (`!=`) to `readable(snapshot.id, snapshot.invalid).value`, the value that the snapshot wrote.
+2. At the end of `NaiveSnapshotTest`, after the breaking test, add a test `apply_succeeds_whenTwoSnapshotsWriteEqualValues`. In it, take snapshot A, then snapshot B, and write "same" in each snapshot. Assert that both applies return true and that the global value is "same".
+
+Run the tests of the rebuild again. The new test passes. The breaking test still fails, because "a" and "b" are not equal. The Gradle output includes these lines:
+
+```
+NaiveSnapshotTest > naiveSnapshot_losesUpdate_whenTwoSnapshotsApply() FAILED
+    org.opentest4j.AssertionFailedError at NaiveSnapshotTest.kt:68
+
+8 tests completed, 1 failed
+```
+
+Without step 1, the new test also fails. `SnapshotMutableStateImpl.mergeRecords` makes the same choice with `policy.equivalent`[^state-176]. With `neverEqualPolicy`, two writes of the same value conflict[^policy-98].
+
 [^state-doc]: State and Jetpack Compose, "State in composables": [https://developer.android.com/develop/ui/compose/state#state-in-composables](https://developer.android.com/develop/ui/compose/state#state-in-composables)
 [^mm-optimistic]: Thinking in Compose, "Recomposition is optimistic": [https://developer.android.com/develop/ui/compose/mental-model#optimistic](https://developer.android.com/develop/ui/compose/mental-model#optimistic)
 [^mm-any-order]: Thinking in Compose, "Composable functions can execute in any order": [https://developer.android.com/develop/ui/compose/mental-model#any-order](https://developer.android.com/develop/ui/compose/mental-model#any-order)
