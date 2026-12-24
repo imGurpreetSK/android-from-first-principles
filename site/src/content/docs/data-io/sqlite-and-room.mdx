@@ -108,7 +108,7 @@ The journal mode of Room is `AUTOMATIC` by default[^roomdb-916]. `AUTOMATIC` res
 
 ### The platform turns on WAL
 
-`enableWriteAheadLogging` adds the open flag `ENABLE_WRITE_AHEAD_LOGGING` to the configuration of the database. Then it reconfigures the connection pool[^db-2592]. If the database is open, `SQLiteOpenHelper.setWriteAheadLoggingEnabled` calls `enableWriteAheadLogging`. If the database is not open, the helper puts WAL in the open parameters[^openhelper-208].
+`enableWriteAheadLogging` adds the open flag `ENABLE_WRITE_AHEAD_LOGGING` to the configuration of the database. Then it reconfigures the connection pool[^db-2592]. If the database is open and not read-only, `SQLiteOpenHelper.setWriteAheadLoggingEnabled` calls `enableWriteAheadLogging`. In each case, the helper also puts WAL in the open parameters[^openhelper-208].
 
 `SQLiteDatabaseConfiguration` resolves the journal mode of a file database that the app opens for writes. If WAL is on, the mode is WAL. Otherwise, the mode is the journal mode that the app sets, or the default journal mode[^config-250]. In WAL mode, the sync mode is the WAL sync mode, unless the app sets a sync mode[^config-283]. When a connection opens, it sets the resolved journal mode with `PRAGMA journal_mode`[^conn-291][^conn-447].
 
