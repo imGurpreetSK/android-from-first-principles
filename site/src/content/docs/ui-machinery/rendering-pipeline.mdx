@@ -164,7 +164,7 @@ If a jank frame takes 700 ms or more, `JankTracker` logs a `Davey! duration=…m
 
 `ProfileData::dump` prints the counts: the total frames, the jank frames, the legacy jank frames, four percentiles of the frame time and a count for each jank type[^profiledata-112]. The names of the jank types are in a list in the same file, for example `Slow UI thread`[^profiledata-25]. `dumpsys gfxinfo` prints this data.
 
-`dumpsys gfxinfo` takes two options. `framestats` adds the frame info of the frames that `JankTracker` keeps. `reset` clears the data after the dump[^threadedrenderer-670]. `RenderProxy::dumpProfileInfo` runs the dump on the render thread[^renderproxy-355]. For `framestats`, `JankTracker::dumpFrames` prints a `---PROFILEDATA---` block. The block has one line of field names and then one line for each frame, with one value for each index of `FrameInfo`. It leaves out the frames with no `SyncStart`[^jank-tracker-302].
+Two options of `dumpsys gfxinfo` are `framestats` and `reset`. `framestats` adds the frame info of the frames that `JankTracker` keeps. `reset` clears the data after the dump[^threadedrenderer-670]. `RenderProxy::dumpProfileInfo` runs the dump on the render thread[^renderproxy-355]. For `framestats`, `JankTracker::dumpFrames` prints a `---PROFILEDATA---` block. The block has one line of field names and then one line for each frame, with one value for each index of `FrameInfo`. It leaves out the frames with no `SyncStart`[^jank-tracker-302].
 
 The system property `debug.hwui.profile` turns on the profile of hardware rendering. Then `dumpsys gfxinfo` prints more data about the time of the last frames[^properties-80].
 
