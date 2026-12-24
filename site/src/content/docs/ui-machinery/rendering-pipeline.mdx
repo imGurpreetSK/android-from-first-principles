@@ -63,6 +63,18 @@ The renderer is a stand-in for the frame loop of the UI thread. It waits for a V
 
 A test shows that the rebuild works. The frame interval is 16 ms, and the record and the draw take 5 ms each. Each frame takes 10 ms, so the UI thread is free before the next VSYNC. A frame starts at each of the six VSYNCs: `frameVsyncs` is `[0, 1, 2, 3, 4, 5]`.
 
+## Where it breaks
+
+The renderer puts the record time and the draw time on one thread. The breaking test gives the record and the draw 10 ms each, with the same frame interval of 16 ms and six VSYNCs:
+
+<Snippet file="rendering-pipeline/src/test/kotlin/NaiveRendererTest.kt" region="flaw" />
+
+The test passes, so the flaw occurs. The frame of VSYNC 0 ends at 20 ms. VSYNC 1 came at 16 ms, while the UI thread was busy. Thus the UI thread waits for VSYNC 2, at 32 ms. Frames start only at VSYNCs 0, 2 and 4: three frames for six VSYNCs. Neither the record nor the draw is longer than one frame interval. Only their sum is.
+
+The real `Choreographer` sees the same problem. If `doFrame` starts one frame interval or more after its VSYNC, it moves the frame time to the last VSYNC. If the delay is 30 or more frame intervals, it logs `Skipped N frames!  The application may be doing too much work on its main thread.`[^choreographer-1123] The limit 30 is the default value of the system property `debug.choreographer.skipwarning`[^choreographer-176].
+
 [^choreographer-1183]: Choreographer.java, lines 1183–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183)
 [^rendernode-41]: RenderNode.java, lines 41–56: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41)
 [^jank-tracker-209]: JankTracker.cpp, lines 209–217: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209)
+[^choreographer-1123]: Choreographer.java, lines 1123–1136: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1123](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1123)
+[^choreographer-176]: Choreographer.java, lines 176–179: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#176](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#176)
