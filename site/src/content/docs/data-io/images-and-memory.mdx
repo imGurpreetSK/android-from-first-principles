@@ -79,6 +79,20 @@ The naive cache is an LRU (least recently used) cache on a `LinkedHashMap` in ac
 
 The normal tests pass. The decoder returns a bitmap at least as large as the target. After the decode, the heap holds only the result. The cache returns each bitmap that it holds. If the cache is full, a new entry evicts the least recently used entry.
 
+## Where it breaks
+
+The first breaking test decodes a 4000 × 3000 image for a 200 × 150 thumbnail:
+
+<Snippet file="images-and-memory/src/test/kotlin/NaiveDecoderTest.kt" region="flaw" />
+
+The full-size bitmap uses 4000 × 3000 × 4 = 48,000,000 bytes. The thumbnail uses 200 × 150 × 4 = 120,000 bytes. After the second allocation and before the free, the heap holds the two bitmaps. Thus the peak is 48,120,000 bytes, 401 times the size of the result. The test passes, so the flaw occurs. The peak of the decode depends on the pixels of the file, not on the size of the view.
+
+The second breaking test compares a cache with a budget of 16,000,000 bytes. The cache has a `maxSize` of 3 entries:
+
+<Snippet file="images-and-memory/src/test/kotlin/NaiveImageCacheTest.kt" region="flaw" />
+
+One 1080 × 1920 bitmap in `ARGB_8888` uses 8,294,400 bytes[^guide-configs]. The cache keeps three of these bitmaps, 24,883,200 bytes, because three entries are not more than `maxSize`. Only one of the bitmaps fits in the budget. The test passes, so the flaw occurs. A count of entries cannot give a limit in bytes: one entry can be a 10 × 10 icon of 400 bytes or a photo of 48,000,000 bytes.
+
 [^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
 [^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
 [^bitmapfactory-141]: BitmapFactory.java, lines 141–151: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141)
