@@ -190,6 +190,107 @@ sequenceDiagram
   RT->>JT: finishFrame: GpuCompleted before FrameDeadline?
 ```
 
+## Try it
+
+### 1. Move the draw to a render thread
+
+Give the rebuild a second thread for the draw. In `NaiveRenderer`, add a second `FakeClock` with a 16 ms interval for the render thread. Change `draw()` so that it calls `work(drawMs)` on the clock of the render thread. Now the clock of the UI thread moves only by the record time. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :rendering-pipeline:test
+```
+
+The breaking test fails, because the flaw is gone. The UI thread works for 10 ms in each frame, so a frame starts at each of the six VSYNCs. The other two tests pass. The Gradle output includes these lines:
+
+```
+NaiveRendererTest > naiveRenderer_skipsVsync_whenRecordAndDrawExceedInterval() FAILED
+    org.opentest4j.AssertionFailedError at NaiveRendererTest.kt:31
+
+3 tests completed, 1 failed
+```
+
+The rebuild does not model the wait of the UI thread for the sync, or a render thread that is slower than one frame interval. The real handoff is `DrawFrameTask`[^drawframetask-82][^drawframetask-125].
+
+### 2. Count the jank frames of the launch app
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `renderingPipeline` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installRenderingPipelineRelease
+```
+
+The flavor has one activity, `JankActivity`. A `ValueAnimator` moves a circle in a custom view and calls `invalidate()` on each update. Thus the UI thread records the view in each frame. A tap on the **Jank** button makes the next five calls of `onDraw` sleep for 100 ms each, on the UI thread.
+
+Start the activity:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.renderingPipeline/io.github.imgurpreetsk.afp.launchapp.JankActivity
+```
+
+Print the frame data of the app one time, and clear it:
+
+```sh
+adb shell dumpsys gfxinfo io.github.imgurpreetsk.afp.launchapp.renderingPipeline reset
+```
+
+Tap **Jank** one time. Then print the frame data:
+
+```sh
+adb shell dumpsys gfxinfo io.github.imgurpreetsk.afp.launchapp.renderingPipeline
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+Stats since: …ns
+Total frames rendered: …
+Janky frames: … (…%)
+Janky frames (legacy): … (…%)
+50th percentile: …ms
+90th percentile: …ms
+95th percentile: …ms
+99th percentile: …ms
+Number Missed Vsync: …
+Number High input latency: …
+Number Slow UI thread: …
+Number Slow bitmap uploads: …
+Number Slow issue draw commands: …
+Number Frame deadline missed: …
+Number Frame deadline missed (legacy): …
+HISTOGRAM: …
+50th gpu percentile: …ms
+90th gpu percentile: …ms
+95th gpu percentile: …ms
+99th gpu percentile: …ms
+GPU HISTOGRAM: …
+…
+```
+
+In the block, a line `…` stands for lines that the block leaves out. `ProfileData::dump` prints these lines[^profiledata-112]. Each slow frame keeps the UI thread busy for more than 100 ms, which is longer than several frame intervals. If its `GpuCompleted` time is at or after its deadline, `JankTracker` adds it to `Janky frames`[^jank-tracker-218]. The sleep is between `Vsync` and `SyncStart`, and 100 ms is more than the `kSlowUI` threshold of half a frame interval[^jank-tracker-39].
+
+### 3. Read the stages of each frame
+
+Tap **Jank** again. Then print the frame info of the recent frames:
+
+```sh
+adb shell dumpsys gfxinfo io.github.imgurpreetsk.afp.launchapp.renderingPipeline framestats
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+---PROFILEDATA---
+…
+…,…,…,…
+…
+---PROFILEDATA---
+…
+```
+
+The first line after `---PROFILEDATA---` names the fields. Each next line is one frame, with one value for each index of `FrameInfo`, in the order of the indexes[^jank-tracker-302][^frameinfo-36]. Most values are timestamps in nanoseconds. In a slow frame, compare `Vsync` and `SyncStart`: the gap holds the 100 ms of the sleep on the UI thread. Then compare the same gap in a frame with no sleep.
+
 [^choreographer-1183]: Choreographer.java, lines 1183–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1183)
 [^rendernode-41]: RenderNode.java, lines 41–56: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/RenderNode.java#41)
 [^jank-tracker-209]: JankTracker.cpp, lines 209–217: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/JankTracker.cpp#209)
