@@ -42,7 +42,7 @@ import GoDeeper from '../../../components/GoDeeper.astro';
 
 An app keeps some small data after its process stops: a setting, a flag or a counter. A process loses its memory when it stops, so the app writes the data to a file.
 
-Android gives each app two types of storage. App-specific storage holds the files that only the app uses. Shared storage holds the files that the app shares with other apps. For sensitive data that other apps must not read, the docs tell you to use the directories in internal storage[^data-storage]. installd makes the internal data directory of each app. If the app targets API level 24 or higher, the directory has the mode 0700[^installd-113][^installd-859].
+The docs list four options to keep app data: app-specific storage, shared storage, preferences and databases. App-specific storage holds the files that only the app uses. Shared storage holds the files that the app shares with other apps. For sensitive data that other apps must not read, the docs tell you to use the directories in internal storage[^data-storage]. installd makes the internal data directory of each app. If the app targets API level 24 or higher, the directory has the mode 0700[^installd-113][^installd-859].
 
 Since Android 10, scoped storage applies to apps that target API level 29 or higher[^android-10]. Since Android 11, the system enforces scoped storage for apps that target Android 11 or higher. Such an app can get access only to its app-specific directory in external storage and to the types of media that it made[^android-11-privacy].
 
