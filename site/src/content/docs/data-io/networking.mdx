@@ -206,7 +206,7 @@ The first rule is about the main thread. When the app process binds, `ActivityTh
 
 </GoDeeper>
 
-The second rule is about cleartext. When the app process binds, `ActivityThread` installs the Network Security Config provider[^activitythread-8211]. For a cleartext route, `RealRoutePlanner` asks the platform of OkHttp if the policy permits cleartext to the host. If not, it throws `UnknownServiceException`[^realrouteplanner-217]. On Android, OkHttp picks `Android10Platform` first[^platformregistry-28]. It supports API level 29 and higher[^android10platform-147]. `Android10Platform` asks `android.security.NetworkSecurityPolicy`[^android10platform-128]. The policy gives the cleartext rule of the process for a host[^networksecuritypolicy-80]. The platform cannot enforce the rule in the `Socket` API, because a socket does not know if its traffic is cleartext. So the platform asks third-party libraries to honor the rule, and OkHttp does[^networksecuritypolicy-55].
+The second rule is about cleartext. When the app process binds, `ActivityThread` installs the Network Security Config provider[^activitythread-8211]. For a cleartext route, `RealRoutePlanner` asks the platform of OkHttp if the Network Security Config permits cleartext to the host. If not, it throws `UnknownServiceException`[^realrouteplanner-217]. On Android, OkHttp picks `Android10Platform` first[^platformregistry-28]. It supports API level 29 and higher[^android10platform-147]. `Android10Platform` asks `android.security.NetworkSecurityPolicy`[^android10platform-128]. The policy gives the cleartext rule of the process for a host[^networksecuritypolicy-80]. The platform cannot enforce the rule in the `Socket` API, because a socket does not know if its traffic is cleartext. So the platform asks third-party libraries to honor the rule, and OkHttp does[^networksecuritypolicy-55].
 
 If the app has no Network Security Config file, the default config takes its cleartext value from the `usesCleartextTraffic` flag of the app[^manifestconfigsource-112]. If the app targets API level 28 or higher, cleartext is off by default[^security-config-cleartext]. To permit cleartext to a domain, add a Network Security Config file with `cleartextTrafficPermitted="true"` for that domain[^security-config-cleartext].
 
@@ -214,7 +214,7 @@ If the app has no Network Security Config file, the default config takes its cle
 
 `NetworkSecurityConfig.getDefaultBuilder()` permits cleartext only if the app targets API level 27 or lower and is not an instant app[^networksecurityconfig-266]. But `ManifestConfigSource` sets the cleartext value of the default config again, from the `usesCleartextTraffic` flag[^manifestconfigsource-130]. For an instant app, the value is false[^manifestconfigsource-112].
 
-Android 17 has the compat change `DEPRECATE_USES_CLEARTEXT_TRAFFIC`. If this change and the aconfig flag `deprecateUsesCleartextTraffic2` are both on, the value is false also if the app sets the flag. The compat change is off by default[^manifestconfigsource-50][^manifestconfigsource-112].
+Android 17 has the compat change `DEPRECATE_USES_CLEARTEXT_TRAFFIC`. If this change and the aconfig flag `deprecateUsesCleartextTraffic2` are both on, the value is false also if the app sets `usesCleartextTraffic` to true. The compat change is off by default[^manifestconfigsource-50][^manifestconfigsource-112].
 
 </GoDeeper>
 
