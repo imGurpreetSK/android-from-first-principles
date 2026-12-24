@@ -44,6 +44,42 @@ The Compose runtime solves both problems with snapshots. A snapshot keeps the va
 
 Two snapshots can write the same state object. The [unidirectional data flow chapter](/state-survival/unidirectional-data-flow/) showed a lost update: two writers change one value, and one write disappears. Snapshots can lose a write in the same way, unless the apply of a snapshot checks for a conflict.
 
+## Build it naive
+
+The rebuild is in the module `samples/compose-runtime`, in plain Kotlin. It has no Android types and no Compose libraries. It has three parts: state objects with records, mutable snapshots with observers, and a recomposer.
+
+### State with records
+
+A `NaiveState` does not keep one value. It keeps a list of records. Each record holds a value and the id of the snapshot that wrote it. A read in a snapshot calls the read observer of the snapshot. Then it picks the newest record whose id is not higher than the snapshot id and is not in the invalid set of the snapshot. A write calls the write observer, adds the state to the `modified` set of the snapshot, and writes a record with the id of the snapshot:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="state" />
+
+### Snapshots
+
+`takeMutableSnapshot` gives each snapshot the next id. It also gives the snapshot a copy of the ids of the snapshots that did not apply yet. That copy is the invalid set. Thus a snapshot does not see the records of a snapshot that applies after its start. `registerApplyObserver` adds a function that gets the written states after each apply:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="take" />
+
+`enter` makes the snapshot the current snapshot while its block runs. Each read and each write in the block goes to that snapshot:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="snapshot" />
+
+`apply` removes the id of the snapshot from the open ids. After that, each read outside a snapshot sees the records of the snapshot. Then `apply` gives the written states to each apply observer:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="apply" />
+
+Four tests check the snapshots. A write stays in its snapshot until the apply. A snapshot keeps the value of its start when an open snapshot applies. The observers get each read and each write in the snapshot. An apply gives only the written states to the apply observer.
+
+### A recomposer
+
+A scope is the unit that recomposition runs again. `NaiveRecomposer` runs each scope in its own mutable snapshot. The read observer of that snapshot links each state that the block reads to the scope. An apply observer marks each scope that read a changed state. `recompose` runs again only the marked scopes:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveRecomposer.kt" region="recomposer" />
+
+Two tests check the recomposer. An apply does not run a scope before `recompose`. `recompose` runs again only the scope that read the changed state.
+
+These six tests show how the rebuild acts. None of them is the breaking test.
+
 [^state-doc]: State and Jetpack Compose, "State in composables": [https://developer.android.com/develop/ui/compose/state#state-in-composables](https://developer.android.com/develop/ui/compose/state#state-in-composables)
 [^mm-optimistic]: Thinking in Compose, "Recomposition is optimistic": [https://developer.android.com/develop/ui/compose/mental-model#optimistic](https://developer.android.com/develop/ui/compose/mental-model#optimistic)
 [^mm-any-order]: Thinking in Compose, "Composable functions can execute in any order": [https://developer.android.com/develop/ui/compose/mental-model#any-order](https://developer.android.com/develop/ui/compose/mental-model#any-order)
