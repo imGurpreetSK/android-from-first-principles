@@ -69,6 +69,13 @@ android {
             // The API level of the Android 17 baseline of the chapter.
             targetSdk = 37
         }
+        // The app of the views chapter. Its device prompts run installViewsRelease.
+        create("views") {
+            dimension = "chapter"
+            applicationIdSuffix = ".views"
+            // The API level of the Android 17 baseline of the chapter.
+            targetSdk = 37
+        }
     }
 }
 
