@@ -230,7 +230,6 @@ Connection pool for …/databases/notes.db:
   Available primary connection:
     Connection #…:
       isPrimaryConnection: true
-      activeConfiguration: journalMode=WAL syncMode=NORMAL
       …
       Most recently executed operations:
         …
@@ -238,7 +237,7 @@ Connection pool for …/databases/notes.db:
 
 - `Max connections` is the size of the pool. In WAL mode, it is the WAL connection pool size, 4 in AOSP[^pool-1079][^configxml-2622].
 - The `Configuration` line shows the resolved journal mode and sync mode[^pool-1173]. The app turned on WAL and set no sync mode, so the sync mode is the WAL sync mode, `NORMAL`[^config-283][^configxml-2622].
-- Each connection shows if it is the primary connection, its active journal mode and sync mode, and its most recent operations[^conn-1350][^conn-1394].
+- Each connection shows if it is the primary connection, and its most recent operations[^conn-1350].
 
 Read the log of the app:
 
@@ -314,4 +313,3 @@ The first line shows the SQLite version of the system image. The `android-17.0.0
 [^conn-405]: SQLiteConnection.java, line 405: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#405](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#405)
 [^pool-1173]: SQLiteConnectionPool.java, lines 1173–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnectionPool.java#1173](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnectionPool.java#1173)
 [^conn-1350]: SQLiteConnection.java, lines 1350–1360: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1350](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1350)
-[^conn-1394]: SQLiteConnection.java, lines 1394–1397: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1394](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1394)
