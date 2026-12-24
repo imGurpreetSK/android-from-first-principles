@@ -278,7 +278,7 @@ drwxrwx--x … … … … … … files
 drwxrwx--x … … … … … … shared_prefs
 ```
 
-- `cache` and `code_cache` have the mode `drwxrws--x` (02771). installd made them. The app UID is their owner, and the cache GID of the app is their group, so the two numbers are different[^installd-806][^installd-858].
+- `cache` and `code_cache` have the mode `drwxrws--x` (02771). installd made them. The app UID is their owner, and the cache GID of the app is their group[^installd-806][^installd-858].
 - `files` and `shared_prefs` have the mode `drwxrwx--x` (0771). `ContextImpl` made them when the activity asked for them[^contextimpl-900][^contextimpl-804][^contextimpl-856][^contextimpl-867].
 
 ### 3. Read the files of the two writes
