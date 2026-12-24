@@ -87,6 +87,24 @@ The rebuild is a job scheduler in plain Kotlin, in the module `samples/backgroun
 
 The normal tests of the module show that the scheduler runs each job at its time, in the order of the times. They also show that the scheduler holds a job with a charging constraint until the charger connects.
 
+## Where it breaks
+
+### Each job wakes the device
+
+The first breaking test gives an idle device three jobs, at 10, 25 and 40 minutes. Then it moves the clock to 60 minutes:
+
+<Snippet file="background-work/src/test/kotlin/NaiveSchedulerTest.kt" region="wakeups" />
+
+The test passes, so the flaw occurs: the device wakes up three times in one hour, one time for each job. Each job has its own timer, and the scheduler knows only the jobs of its own app. On a real device, each app with such a scheduler adds its own wakeups. No app can put the jobs of all apps into one wakeup. Only a scheduler outside the apps can do that.
+
+### The job list dies with the process
+
+The second breaking test schedules a job for 10 minutes. At 5 minutes, the process dies. A new `NaiveScheduler` in a new `Process` stands for the restarted process. Then the test moves the clock to 60 minutes:
+
+<Snippet file="background-work/src/test/kotlin/NaiveSchedulerTest.kt" region="process-death" />
+
+The test passes, so no job runs. The list and the timer of the job were in the memory of the old process. The new process starts with an empty list. Also, nothing starts the app process again at 10 minutes. The job must live outside the process, in a place that can start the process when the job is ready.
+
 [^background-tasks-async]: Background tasks overview, "Asynchronous work": [https://developer.android.com/develop/background-work/background-tasks#asynchronous-work](https://developer.android.com/develop/background-work/background-tasks#asynchronous-work)
 [^background-tasks-scheduling]: Background tasks overview, "Task scheduling APIs": [https://developer.android.com/develop/background-work/background-tasks#background-work](https://developer.android.com/develop/background-work/background-tasks#background-work)
 [^doze-understand]: Optimize for Doze and App Standby, "Understand Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze)
