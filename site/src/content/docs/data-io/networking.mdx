@@ -236,6 +236,25 @@ The ECH config list comes from the DNS. If the `Dns` of the client gives a DNS c
 
 </GoDeeper>
 
+## Mental model
+
+A Retrofit method call is a proxy call. Retrofit parses each method and keeps the result. It makes one OkHttp call for each method call. OkHttp runs one list of interceptors on that call. Each interceptor calls `proceed()`, and the next interceptor runs. `ConnectInterceptor` gets a connection. It first looks in the pool of the client. If the pool has no eligible connection, OkHttp does a DNS lookup, a TCP handshake and a TLS handshake. Then it puts the new connection into the pool for the next call. `CallServerInterceptor` writes the request and reads the response. Under OkHttp, the platform stops a DNS lookup or a connect on the main thread, and OkHttp refuses cleartext that the Network Security Config does not permit. An `enqueue()` callback of OkHttp runs on a thread of the `Dispatcher`. A `Call` callback of Retrofit runs on the main thread. A `suspend` function of Retrofit resumes from the OkHttp thread.
+
+```mermaid
+flowchart TD
+  app["App calls a Retrofit method"] --> proxy["Proxy: ServiceMethod makes an okhttp3.Request"]
+  proxy --> call["RealCall: execute() or enqueue()"]
+  call --> chain["App interceptors, RetryAndFollowUp, Bridge, Cache"]
+  chain --> connect["ConnectInterceptor"]
+  connect --> pool{"Eligible connection in the pool?"}
+  pool -- "yes" --> server["Network interceptors, CallServerInterceptor"]
+  pool -- "no" --> dns["DNS lookup: StrictMode checks the thread"]
+  dns --> tcp["TCP handshake, then TLS handshake"]
+  tcp --> put["Put the new connection into the pool"]
+  put --> server
+  server --> result["Response goes back up the chain to the app"]
+```
+
 [^routeselector-226]: RouteSelector.kt, lines 226–228: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228)
 [^connectplan-51]: ConnectPlan.kt, lines 51–57: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57)
 [^okhttpclient-56]: OkHttpClient.kt, lines 56–61: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61)
