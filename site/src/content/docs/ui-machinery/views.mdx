@@ -154,7 +154,7 @@ A parent can call `measure()` on a child more than one time. For example, a pare
 
 ### measure() and layout()
 
-`View.measure()` calls `onMeasure()` if the view has the `PFLAG_FORCE_LAYOUT` flag. It also calls `onMeasure()` if a spec changed, with one exception: both new specs are `EXACTLY`, and the measured size already equals them[^view-28801]. For an app that targets API level 23 or lower, the exception does not apply[^view-6042]. If `onMeasure()` did not call `setMeasuredDimension()`, `measure()` throws an `IllegalStateException`. Then `measure()` sets `PFLAG_LAYOUT_REQUIRED`[^view-28854]. The rebuild uses the same two flags, but it has no exception for `EXACTLY` specs.
+`View.measure()` calls `onMeasure()` if the view has the `PFLAG_FORCE_LAYOUT` flag. It also calls `onMeasure()` if a spec changed, with two exceptions. First: both new specs are `EXACTLY`, and the measured size already equals them[^view-28801]. Second: the measure cache has the new specs (see the Go deeper box "The measure cache")[^view-28821]. For an app that targets API level 23 or lower, the first exception does not apply[^view-6042]. If `onMeasure()` did not call `setMeasuredDimension()`, `measure()` throws an `IllegalStateException`. Then `measure()` sets `PFLAG_LAYOUT_REQUIRED`[^view-28854]. The rebuild uses the same two flags, but it has no exception for `EXACTLY` specs.
 
 `View.layout()` sets the frame of the view. It calls `onLayout()` if the frame changed or the view has `PFLAG_LAYOUT_REQUIRED`[^view-26057]. Then it clears `PFLAG_LAYOUT_REQUIRED`[^view-26077] and `PFLAG_FORCE_LAYOUT`[^view-26092].
 
