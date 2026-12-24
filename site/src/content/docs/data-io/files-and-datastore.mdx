@@ -75,6 +75,28 @@ The file has one `key=value` line for each entry, and each line ends with a line
 
 The normal tests pass. A new store on the same file loads each key that `put` wrote. Two increments from 0 give 2.
 
+## Where it breaks
+
+### A write that stops
+
+The breaking test `naiveStore_losesAllKeys_whenWriteCrashesMidway` puts `a=1` and `b=2`. Then it makes the next write stop after 2 bytes:
+
+<Snippet file="files-and-datastore/src/test/kotlin/NaiveKeyValueFileTest.kt" region="tornWrite" />
+
+`CrashAfter` is the stand-in for a process that stops during a write. It writes the first bytes to the real stream, and then it throws an `IOException`:
+
+<Snippet file="files-and-datastore/src/test/kotlin/NaiveKeyValueFileTest.kt" region="crashAfter" />
+
+The write of `a=3` replaces the file, but it writes only `a=`. That line has no line break, so a new store loads an empty map. The store lost `b` too, but the write did not change `b`. The test passes, so the flaw occurs.
+
+### Two updates that interleave
+
+The breaking test `naiveStore_losesUpdate_whenTwoIncrementsInterleave` puts `counter=0`. Then it runs one increment. After this increment reads 0, the `afterRead` hook runs a second increment to its end:
+
+<Snippet file="files-and-datastore/src/test/kotlin/NaiveKeyValueFileTest.kt" region="lostUpdate" />
+
+The second increment reads 0 and writes 1. Then the first increment also writes 1. Two increments ran, but the counter is 1. The test passes, so the flaw occurs. In an app, two threads or two coroutines can run in the same order.
+
 [^data-storage]: Data and file storage overview: [https://developer.android.com/training/data-storage](https://developer.android.com/training/data-storage)
 [^installd-113]: InstalldNativeService.cpp, line 113: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#113)
 [^installd-859]: InstalldNativeService.cpp, line 859: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#859)
