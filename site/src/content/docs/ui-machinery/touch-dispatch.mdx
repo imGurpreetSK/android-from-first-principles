@@ -60,5 +60,24 @@ Thus the system must answer two questions for each event:
 
 The simple answer is: the view under the finger. This chapter builds a dispatcher with that rule and shows where it breaks. Then it shows how the platform answers the two questions.
 
+## Build it naive
+
+The rebuild is a dispatcher in plain Kotlin, in the module `samples/touch-dispatch`. It uses no `android.*` class. A data class stands in for `MotionEvent`. It has one pointer: an action and a position:
+
+<Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="event" />
+
+`Node` stands in for a View or a ViewGroup. Its bounds are in window coordinates, so the rebuild needs no offset for each child. `pressed` is true from `DOWN` until `UP` or `CANCEL`. `received` records each action that the node got, so that the tests can read it.
+
+`hitTest` finds the topmost node under a point. ViewGroup scans its children from front to back: from the last child to the first[^viewgroup-2839]. `hitTest` does the same. If no child contains the point, the node itself is the result:
+
+<Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="node" />
+
+`NaiveDispatcher` does a new hit test from the root for each event. It gives the event to the node that the hit test finds:
+
+<Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="dispatcher" />
+
+Four tests check the normal cases: a tap on one node, two children on top of each other, a point that only the parent contains, and a point outside the root. In these tests, the finger does not move from one node to a different node. The tests pass.
+
 [^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
 [^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
+[^viewgroup-2839]: ViewGroup.java, lines 2839–2849: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839)
