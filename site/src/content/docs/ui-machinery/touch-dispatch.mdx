@@ -78,6 +78,23 @@ The rebuild is a dispatcher in plain Kotlin, in the module `samples/touch-dispat
 
 Four tests check the normal cases: a tap on one node, two children on top of each other, a point that only the parent contains, and a point outside the root. In these tests, the finger does not move from one node to a different node. The tests pass.
 
+## Where it breaks
+
+The dispatcher keeps no record of the node that got `DOWN`. The breaking test puts two children side by side: A on the left and B on the right. The finger goes down in A, moves into B and goes up in B:
+
+<Snippet file="touch-dispatch/src/test/kotlin/NaiveDispatcherTest.kt" region="flaw" />
+
+The test passes. It shows the flaw:
+
+- A got `DOWN` and nothing more. A did not get `UP` or `CANCEL`, so A stays pressed.
+- B got `MOVE` and `UP`, but not `DOWN`. B got the end of a gesture that it did not start.
+
+The `MotionEvent` class states the rule that the rebuild breaks. The framework tries to give each view a consistent stream of events. Views must always expect `ACTION_CANCEL`[^motionevent-182].
+
+The rebuild has a second gap. A parent cannot take a gesture from a child. A scroll container must do this when the finger moves far enough. Then the child must get `ACTION_CANCEL`[^viewgroup-guide-intercept].
+
 [^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
 [^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
 [^viewgroup-2839]: ViewGroup.java, lines 2839–2849: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839)
+[^motionevent-182]: MotionEvent.java, lines 182–195: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#182](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#182)
+[^viewgroup-guide-intercept]: Manage touch events in a ViewGroup, "Intercept touch events in a ViewGroup": [https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#intercept](https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#intercept)
