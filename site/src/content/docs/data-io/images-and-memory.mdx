@@ -167,7 +167,7 @@ Since Android 17, `handleTrimMemory` drops `TRIM_MEMORY_BACKGROUND` and higher l
 
 Coil 3.7.0 clears its memory cache at `TRIM_MEMORY_BACKGROUND` or higher. At `TRIM_MEMORY_UI_HIDDEN`, it does not clear the cache[^coil-callbacks-122]. Instead, it sets the maximum size of the cache to `memoryCacheMaxSizePercentWhileInBackground` × the first maximum size, but only if that value is not 1.0[^coil-callbacks-73]. The default value is 1.0[^coil-loaders-84]. Thus, by default, Coil keeps its full cache at `TRIM_MEMORY_UI_HIDDEN`. The optimize guide tells you to set the value to 0.0[^optimize-loader-trim].
 
-To send a level from the shell, run `adb shell am send-trim-memory <process> <level>`[^amshell-3828]. system_server refuses a level that is not higher than the current level of the process. It also refuses a level of `TRIM_MEMORY_UI_HIDDEN` or higher for a process whose state is `PROCESS_STATE_IMPORTANT_FOREGROUND` or more important[^ams-3755]. Prompt 3 of "Try it" shows these rules.
+To send a level from the shell, run `adb shell am send-trim-memory <process> <level>`[^amshell-3828]. system_server refuses a level that is not higher than the level of the last `send-trim-memory` command that it accepted for the process. It also refuses a level of `TRIM_MEMORY_UI_HIDDEN` or higher for a process whose state is `PROCESS_STATE_IMPORTANT_FOREGROUND` or more important[^ams-3755]. Prompt 3 of "Try it" shows these rules.
 
 <GoDeeper title="the Android 17 memory limiter">
 
@@ -339,7 +339,7 @@ Bitmap (nonmalloced):        …                              …
 - At `TRIM_MEMORY_BACKGROUND`, the activity calls `evictAll`. `entryRemoved` calls `recycle()` on each bitmap, so the native heap frees the pixels at once[^lrucache-312][^bitmap-427]. The "Total(kB)" of "Bitmap (malloced)" is more than 70,000 lower than in prompt 2.
 - The "Bitmap (nonmalloced)" row does not change, because the field keeps the `HARDWARE` bitmap.
 
-If you send `BACKGROUND` a second time, the command fails with `java.lang.IllegalArgumentException: Unable to set a higher trim level than current level`, because system_server keeps the level that it sent last[^ams-3755]. If the log has `onTrimMemory(40)` before you send the level, `CachedAppOptimizer` sent it when it scheduled the freeze of the process[^cachedappoptimizer-1412].
+If you send `BACKGROUND` a second time, the command fails with `java.lang.IllegalArgumentException: Unable to set a higher trim level than current level`, because system_server keeps the level of the last `send-trim-memory` command that it accepted[^ams-3755]. If the log has `onTrimMemory(40)` before you send the level, `CachedAppOptimizer` sent it when it scheduled the freeze of the process[^cachedappoptimizer-1412].
 
 [^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
 [^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
