@@ -170,7 +170,7 @@ This is the fix for the second flaw of the rebuild: a second update cannot read 
 
 <GoDeeper title="the version of the coordinator">
 
-`SingleProcessCoordinator` also keeps a version: a counter in memory[^spc-33][^spc-50]. `writeData` increments the version before it writes the file. A comment in the code gives the reason. If the process stopped after the write and before the increment, readers could skip reads forever, because the version did not change[^datastoreimpl-456].
+`SingleProcessCoordinator` also keeps a version: a counter in memory[^spc-33][^spc-50]. `writeData` increments the version before it writes the file. A comment in the code gives the reason: if the increment came after the write, a process that stopped between the two steps could make readers skip reads forever[^datastoreimpl-456]. The version of `SingleProcessCoordinator` is in memory, so it stops with the process, and so does each reader in that process[^spc-33]. Thus the reason matters only for a coordinator whose version stays after the process stops.
 
 </GoDeeper>
 
