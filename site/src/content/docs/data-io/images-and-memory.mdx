@@ -248,7 +248,7 @@ adb logcat -d -s ImagesAndMemory
 … I ImagesAndMemory: png bytes=…
 … I ImagesAndMemory: ARGB_8888 4000x3000 bytes=48000000
 … I ImagesAndMemory: RGB_565 4000x3000 bytes=24000000
-… I ImagesAndMemory: inSampleSize=16 …x… bytes=…
+… I ImagesAndMemory: inSampleSize=16 250x187 bytes=187000
 … I ImagesAndMemory: HARDWARE 4000x3000 bytes=…
 ```
 
@@ -256,7 +256,7 @@ Each log line starts with the date, the time, the PID and the thread ID. The blo
 
 - The PNG file is much smaller than each decoded bitmap. The bytes of a bitmap come from its size and its config, not from the file.
 - `RGB_565` uses half the bytes of `ARGB_8888`, because the PNG is opaque[^skandroidcodec-103].
-- The `inSampleSize` decode has 1/16 of the width and of the height, so it has about 1/256 of the bytes.
+- The `inSampleSize` decode is 250 × 187 and has 187,000 bytes, about 1/256 of the bytes of `ARGB_8888`.
 
 Print the memory of the process:
 
