@@ -92,6 +92,14 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the sqlite-and-room chapter. Its device prompts run installSqliteAndRoomRelease.
+        create("sqliteAndRoom") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".sqliteAndRoom"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
