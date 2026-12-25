@@ -251,11 +251,13 @@ Then add the intercept. Give `Node` an `onInterceptTouchEvent`. Make the root in
 
 Start an emulator with the system image of the checked stamp. Show the raw events of the input devices, with labels (`-l`) and time stamps (`-t`)[^getevent-live]. Run this command:
 
+{/* Edit step: if getevent cannot open /dev/input on the emulator of the checked stamp, add the step that the capture needs. */}
+
 ```sh
 adb shell getevent -lt
 ```
 
-If `getevent` cannot open the devices in `/dev/input`, run `adb root` first. Tap the emulator screen one time. Then stop `getevent` with Ctrl+C.
+Tap the emulator screen one time. Then stop `getevent` with Ctrl+C.
 
 {/* Edit step: capture this output on the emulator of the checked stamp. */}
 
