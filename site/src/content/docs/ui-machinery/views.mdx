@@ -44,7 +44,7 @@ A parent gives each child two measure specs: one for the width and one for the h
 
 - `EXACTLY`: the child must use the size.
 - `AT_MOST`: the child can be as large as the size, but not larger.
-- `UNSPECIFIED`: the parent sets no limit.
+- `UNSPECIFIED`: the parent sets no limit[^view-measurespec].
 
 The rebuild packs the mode into the top 2 bits of an `Int` and the size into the low 30 bits. Thus a measure pass makes no spec objects. `View.MeasureSpec` uses the same shift and the same masks[^view-measurespec]. `resolve` gives the size that a node gets if it wants a size and its parent gives a spec:
 
