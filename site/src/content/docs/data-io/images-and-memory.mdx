@@ -159,7 +159,7 @@ Two code paths in system_server send these levels:
 - `AppProfiler` sends `TRIM_MEMORY_UI_HIDDEN` to a process that showed a UI, if its process state is now `PROCESS_STATE_IMPORTANT_BACKGROUND` or less important, but not a cached state[^appprofiler-1401].
 - When `CachedAppOptimizer` schedules the freeze of a cached process, it first sends `TRIM_MEMORY_BACKGROUND` to the process[^cachedappoptimizer-1412].
 
-In the app, `ActivityThread.handleTrimMemory` calls `onTrimMemory` on each registered callback, the activities included. Then it trims the memory of the windows[^activitythread-7869]. The guide tells you to handle only `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, and to release bitmaps at `TRIM_MEMORY_UI_HIDDEN`[^manage-release].
+In the app, `ActivityThread.handleTrimMemory` calls `onTrimMemory` on each registered callback, the activities included. Then it trims the memory of the windows[^activitythread-7869]. The guide tells you to handle only `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, and to free bitmaps at `TRIM_MEMORY_UI_HIDDEN`[^manage-release].
 
 Since Android 14, by default, system_server does not send trim levels from the low-memory state. In this path, it sends only `TRIM_MEMORY_UI_HIDDEN`[^appprofiler-14-1214]. In Android 14, the DeviceConfig flag `use_modern_trim` controls this change, and its default is `true`[^amc-14-154][^amc-14-216][^amc-14-2010]. At `android-17.0.0_r1`, this path in `AppProfiler` has no check of the flag[^appprofiler-1401].
 
