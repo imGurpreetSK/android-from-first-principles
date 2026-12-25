@@ -108,6 +108,13 @@ android {
             // The cleartext default of the platform depends on targetSdk. The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the background-work chapter. Its device prompts run installBackgroundWorkRelease.
+        create("backgroundWork") {
+            dimension = "chapter"
+            applicationIdSuffix = ".backgroundWork"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
@@ -120,4 +127,6 @@ dependencies {
     "coroutinesImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
     // The version of the checked stamp of the networking chapter.
     "networkingImplementation"("com.squareup.okhttp3:okhttp:5.5.1")
+    // The version of the checked stamp of the background-work chapter.
+    "backgroundWorkImplementation"("androidx.work:work-runtime:2.12.0")
 }
