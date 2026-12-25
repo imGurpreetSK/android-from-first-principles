@@ -104,7 +104,7 @@ The second breaking test schedules a job for 10 minutes. At 5 minutes, the proce
 
 <Snippet file="background-work/src/test/kotlin/NaiveSchedulerTest.kt" region="process-death" />
 
-The test passes, so no job runs. The list and the timer of the job were in the memory of the old process. The new process starts with an empty list. Also, nothing starts the app process again at 10 minutes. The job must live outside the process, in a place that can start the process when the job is ready.
+The test passes, so the flaw occurs: no job runs. The list and the timer of the job were in the memory of the old process. The new process starts with an empty list. Also, nothing starts the app process again at 10 minutes. The job must live outside the process, in a place that can start the process when the job is ready.
 
 ## The real thing
 
