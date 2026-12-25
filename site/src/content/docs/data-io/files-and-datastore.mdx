@@ -198,7 +198,7 @@ flowchart LR
 
 Change `NaiveKeyValueFile` so that it has the two fixes of the real code:
 
-- In `put`, write the map to a scratch file, `<file>.tmp`. Then move the scratch file over the file with `java.nio.file.Files.move` and the options `ATOMIC_MOVE` and `REPLACE_EXISTING`.
+- In `put`, open the scratch file `<file>.tmp` with `openOutput`, so that the test can still stop the write. Write the map to the scratch file. Then move the scratch file over the file with `java.nio.file.Files.move` and the options `ATOMIC_MOVE` and `REPLACE_EXISTING`.
 - In `update`, run the updates one at a time. Put each update in a queue. If no update runs, take the updates from the queue one after the other, as `SimpleActor` does. Do not use a lock, because the test runs the second update from inside the first update, on the same thread.
 
 From the repo root, run the tests of the rebuild:
