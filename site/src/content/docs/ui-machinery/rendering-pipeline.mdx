@@ -172,7 +172,7 @@ In the app, `FrameMetrics` gives the durations of each frame. `GPU_DURATION` is 
 
 Since Android 12, `FrameMetrics` gives `GPU_DURATION` and `DEADLINE`[^framemetrics-12-159].
 
-Since Android 12, `setFrameRate()` can change the refresh rate of the display also if the display does not support a seamless transition. A seamless transition has no visual interruption, for example no black screen[^android-12-refresh-rate].
+Since Android 12, a call of `Surface.setFrameRate()` with `CHANGE_FRAME_RATE_ALWAYS` can change the refresh rate of the display also if the display does not support a seamless transition. A seamless transition has no visual interruption, for example no black screen[^android-12-refresh-rate].
 
 ## Mental model
 
