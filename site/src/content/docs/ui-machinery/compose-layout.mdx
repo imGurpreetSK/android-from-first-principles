@@ -121,7 +121,7 @@ Compose does not allow this flaw. The docs of `Measurable` say: "A [Measurable] 
 
 ## The real thing
 
-### A Layout is one LayoutNode
+### A Layout emits one node
 
 `Layout` is the base composable of each layout. It emits one `ComposeUiNode` with `ReusableComposeNode`, and sets the measure policy and the modifier of that node[^layout-77]. `LayoutNode` implements `ComposeUiNode`. It is "an element in the layout hierarchy"[^layoutnode-72]. A `LayoutNode` holds its measure policy[^layoutnode-695] and a `NodeChain` of its modifiers. The outer coordinator of the node comes from that chain[^layoutnode-863]. If the node is attached, the modifier setter calls `applyModifier`, and `applyModifier` calls `nodes.updateFrom`[^layoutnode-932].
 
