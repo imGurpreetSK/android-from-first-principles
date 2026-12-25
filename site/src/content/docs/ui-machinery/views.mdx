@@ -176,7 +176,7 @@ requestLayout() improperly called by <view> during layout: running second layout
 
 During the second pass, `ViewRootImpl.requestLayout()` does nothing[^viewrootimpl-2842], and `requestLayoutDuringLayout()` stops each new request[^viewrootimpl-5527]. After the second pass, `performLayout()` posts these requests to the next frame[^viewrootimpl-5586]. A comment in the code gives the reason: this prevents an infinite loop of layout passes[^viewrootimpl-5497].
 
-Compare this with the breaking test. `FakeText` is the requester. `FakeFrame` has no request after its own layout. So the fix clears only the stale flag of `FakeText`, sends the request of `FakeText` up again, and measures `FakeText` with "Hello" in a second pass. Prompt 1 of "Try it" adds this fix to the rebuild.
+Compare this with the breaking test. `FakeText` is the requester, and it still has its flag after the layout pass. `FakeFrame` has no flag after its own layout, so no stale flag is above `FakeText`. Thus the rebuild needs only part of the fix: send the request of `FakeText` up again, and measure `FakeText` with "Hello" in a second pass. Prompt 1 of "Try it" adds this part to the rebuild.
 
 ### Draw
 
