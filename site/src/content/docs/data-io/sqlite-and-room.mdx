@@ -208,6 +208,7 @@ total …
 
 - `notes.db` has the mode `-rw-rw----`. After the open, `SQLiteOpenHelper` sets the permissions of the file to read and write for the user and the group[^openhelper-387][^openhelper-456].
 - `notes.db-wal` is the WAL file. The platform looks for the WAL file at the path of the database with the suffix `-wal`[^conn-405].
+- `notes.db-shm` is one more file of the database. `SQLiteDatabase.deleteDatabase` deletes it together with the database file and its `-journal` and `-wal` files[^db-1088].
 
 ### 3. Read the pool and the SQLite version
 
@@ -311,5 +312,6 @@ The first line shows the SQLite version of the system image. The `android-17.0.0
 [^openhelper-387]: SQLiteOpenHelper.java, lines 387–392: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#387](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#387)
 [^openhelper-456]: SQLiteOpenHelper.java, lines 456–459: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#456](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteOpenHelper.java#456)
 [^conn-405]: SQLiteConnection.java, line 405: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#405](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#405)
+[^db-1088]: SQLiteDatabase.java, lines 1088–1110: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1088](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteDatabase.java#1088)
 [^pool-1173]: SQLiteConnectionPool.java, lines 1173–1186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnectionPool.java#1173](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnectionPool.java#1173)
 [^conn-1350]: SQLiteConnection.java, lines 1350–1360: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1350](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/database/sqlite/SQLiteConnection.java#1350)
