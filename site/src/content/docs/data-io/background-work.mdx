@@ -374,6 +374,12 @@ Reactivate the device[^doze-testing]:
 adb shell dumpsys battery reset
 ```
 
+If `enable deep` printed "Deep idle mode enabled", turn deep Doze off again:
+
+```sh
+adb shell dumpsys deviceidle disable deep
+```
+
 [^background-tasks-async]: Background tasks overview, "Asynchronous work": [https://developer.android.com/develop/background-work/background-tasks#asynchronous-work](https://developer.android.com/develop/background-work/background-tasks#asynchronous-work)
 [^background-tasks-scheduling]: Background tasks overview, "Task scheduling APIs": [https://developer.android.com/develop/background-work/background-tasks#background-work](https://developer.android.com/develop/background-work/background-tasks#background-work)
 [^doze-understand]: Optimize for Doze and App Standby, "Understand Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze)
