@@ -1,0 +1,414 @@
+---
+title: "Images & memory"
+section: Data & I/O
+sidebar:
+  order: 4
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { Coil: "3.7.0" }
+  emulator: { image: "system-images;android-37.0;google_apis;arm64-v8a", revision: 8 }
+sources:
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java
+  - https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp
+  - https://android.googlesource.com/platform/external/skia/+/refs/tags/android-17.0.0_r1/src/codec/SkAndroidCodec.cpp
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppProfiler.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/CachedAppOptimizer.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java
+  - https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/aconfig/cp2a/android.app/skip_bg_mem_trim_on_fg_app_flag_values.textproto
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityManager.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.md
+  - https://developer.android.com/topic/performance/memory/guide/bitmaps
+  - https://developer.android.com/topic/performance/memory/bitmaps
+  - https://developer.android.com/topic/performance/memory/manage-app-memory
+  - https://developer.android.com/about/versions/17/behavior-changes-all
+  - https://developer.android.com/about/versions/17/behavior-changes-17
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/AppProfiler.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java
+  - https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt
+  - https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/decode/BitmapFactoryDecoder.kt
+  - https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/util/SystemCallbacks.kt
+  - https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/imageLoaders.android.kt
+rebuild: true
+device: true
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app gets each image as a compressed file, for example a PNG or a JPEG. To show the image, the app decodes the file into a `Bitmap`, a grid of pixels in memory[^guide-heap].
+
+The memory of a bitmap does not depend on the size of the file. It depends on the width, the height and the config of the bitmap: width × height × bytes per pixel[^guide-configs]. A decode uses the config `ARGB_8888` by default[^bitmapfactory-141]. This config uses 4 bytes for each pixel[^bitmap-596]. Thus a photo of 4000 × 3000 pixels uses 48,000,000 bytes, about 45.8 MiB. If the app shows this photo in a 200 × 150 thumbnail, more than 99% of the pixel buffer is waste[^guide-overscaled].
+
+The pixels of a normal bitmap are in the native heap. Only a small wrapper object is in the Java heap[^guide-heap]. The wrapper uses about 56 bytes. Many unused wrappers add almost nothing to the Java heap. Thus the garbage collector can run too late, after hundreds of megabytes of pixels collect in the native heap[^guide-unrecycled].
+
+An app that shows many images has two memory problems:
+
+- The decode. If the decoder makes a full-size bitmap first, the peak memory of the decode depends on the size of the image in pixels, not on the size of the view.
+- The cache. An image loader keeps decoded bitmaps in a memory cache, so that it does not decode the same image again. Each loader has its own `LruCache`, typically 15% to 25% of the heap[^optimize-pipelines]. If a cache counts entries, not bytes, a few large bitmaps can use more memory than the app gives to the cache.
+
+The system also tells the app when to free memory, with `onTrimMemory`[^manage-release]. This chapter builds a naive decoder and a naive cache, and shows where each breaks. Then it shows how the platform and Coil 3.7.0 solve the two problems.
+
+## Build it naive
+
+The rebuild is a small image pipeline in plain Kotlin, in the module `samples/images-and-memory`. It keeps no pixels. It counts only bytes, because the bytes cause the two problems.
+
+`FakeBitmap` stands in for `Bitmap`. It keeps the width, the height and the bytes per pixel. Its `allocationByteCount` is width × height × bytes per pixel, the formula of the bitmap guide[^guide-configs]. `PixelHeap` stands in for the native heap. `allocate` adds the bytes of a new bitmap and keeps the peak total. `free` subtracts the bytes:
+
+<Snippet file="images-and-memory/src/main/kotlin/PixelHeap.kt" region="bitmap" />
+
+`EncodedImage` stands in for the compressed file. It holds only the size of the image in pixels. The naive decoder writes each pixel of the file into a full-size bitmap. Then it scales the pixels down into a second bitmap of the target size, and it frees the full-size bitmap:
+
+<Snippet file="images-and-memory/src/main/kotlin/NaiveDecoder.kt" region="decode" />
+
+The naive cache is an LRU (least recently used) cache on a `LinkedHashMap` in access order. Each `get` moves its entry to the end of the map. If the map has more than `maxSize` entries, `removeEldestEntry` removes the first entry, the least recently used entry:
+
+<Snippet file="images-and-memory/src/main/kotlin/NaiveImageCache.kt" region="cache" />
+
+The normal tests pass. The decoder returns a bitmap at least as large as the target. After the decode, the heap holds only the result. The cache returns each bitmap that it holds. If the cache is full, a new entry evicts the least recently used entry.
+
+## Where it breaks
+
+The first breaking test decodes a 4000 × 3000 image for a 200 × 150 thumbnail:
+
+<Snippet file="images-and-memory/src/test/kotlin/NaiveDecoderTest.kt" region="flaw" />
+
+The full-size bitmap uses 4000 × 3000 × 4 = 48,000,000 bytes. The thumbnail uses 200 × 150 × 4 = 120,000 bytes. After the second allocation and before the free, the heap holds the two bitmaps. Thus the peak is 48,120,000 bytes, 401 times the size of the result. The test passes, so the flaw occurs. The peak of the decode depends on the pixels of the file, not on the size of the view.
+
+The second breaking test compares a cache with a budget of 16,000,000 bytes. The cache has a `maxSize` of 3 entries:
+
+<Snippet file="images-and-memory/src/test/kotlin/NaiveImageCacheTest.kt" region="flaw" />
+
+One 1080 × 1920 bitmap in `ARGB_8888` uses 8,294,400 bytes[^guide-configs]. The cache keeps three of these bitmaps, 24,883,200 bytes, because three entries are not more than `maxSize`. Only one of the bitmaps fits in the budget. The test passes, so the flaw occurs. A count of entries cannot give a limit in bytes: one entry can be a 10 × 10 icon of 400 bytes or a photo of 48,000,000 bytes.
+
+## The real thing
+
+### The decoder samples the image before it allocates
+
+`BitmapFactory.Options` controls a decode:
+
+- If `inJustDecodeBounds` is true, the decoder returns no bitmap. It only sets the `out…` fields, for example the width and the height. Thus the app reads the size of the image and allocates no pixels[^bitmapfactory-122].
+- `inSampleSize` asks the decoder for a smaller image. The value is the number of pixels in each dimension that become one pixel of the bitmap. For example, `inSampleSize` 4 gives 1/4 of the width, 1/4 of the height and 1/16 of the pixels. The Javadoc says that the decoder rounds the value down to a power of 2[^bitmapfactory-129]. At `android-17.0.0_r1`, the native decoder gives the value to the codec unchanged[^bitmapfactory-cpp-314][^bitmapfactory-cpp-383][^bitmapfactory-cpp-484].
+- `inPreferredConfig` asks for a config. The default is `ARGB_8888`. If the image has per-pixel alpha, the decoder picks a config that also has alpha[^bitmapfactory-141].
+
+The native decoder, `BitmapFactory.cpp`, reads `inSampleSize`. It changes a value of 0 or less to 1[^bitmapfactory-cpp-314]. It gets the output size from the codec with `getSampledDimensions(sampleSize)`[^bitmapfactory-cpp-383]. It allocates the pixels for that size only. Then it gives the sample size to the codec in `codecOptions.fSampleSize`, and the codec writes the sampled pixels straight into that buffer[^bitmapfactory-cpp-484]. The full-size pixel buffer never exists. This is the fix for the first flaw of the rebuild.
+
+`ImageDecoder` is the newer decode API. `setTargetSize` sets the size of the output bitmap[^imagedecoder-1177]. `setTargetSampleSize` sets a target size from a sample size, and lets the decoder round in the direction that it can decode most efficiently[^imagedecoder-1233]. The bitmap guide tells you to downsample during the decode with `setTargetSize` or `inSampleSize`[^guide-overscaled].
+
+Coil does this for you. Before the decode, its `BitmapFactoryDecoder` computes the size of the output from the image size and the target size. Then it calculates `inSampleSize` from the two sizes[^coil-decoder-127].
+
+The config also changes the bytes. `RGB_565` uses 2 bytes for each pixel and has no alpha channel[^bitmap-552]. The codec gives `RGB_565` only if the image is opaque[^skandroidcodec-103]. For an image with alpha and 8 bits for each channel, it gives the default 32-bit type[^skandroidcodec-119]. Prompt 2 of "Try it" decodes an opaque PNG in each of these ways.
+
+<GoDeeper title="where the pixels live">
+
+A normal decoded bitmap gets its pixels from `calloc` in the native heap[^hwui-bitmap-228]. Two other allocators exist:
+
+- Shared memory: `allocateAshmemBitmap` makes an ashmem region and maps it with `mmap`[^hwui-bitmap-173].
+- Graphics memory: `allocateHardwareBitmap` gives the pixels to `HardwareBitmapUploader`[^hwui-bitmap-200]. The config `HARDWARE` keeps the bitmap only in graphics memory, and such a bitmap is always immutable[^bitmap-628].
+
+A `HARDWARE` decode with `BitmapFactory` also uses the native heap for a short time. The decoder first decodes into a heap buffer, because the pixels need an upload to gralloc[^bitmapfactory-cpp-473]. Then it makes the hardware bitmap from that buffer[^bitmapfactory-cpp-643].
+
+`ImageDecoder` picks the memory with an allocator constant: `ALLOCATOR_DEFAULT`, `ALLOCATOR_SOFTWARE`, `ALLOCATOR_SHARED_MEMORY` or `ALLOCATOR_HARDWARE`. `ALLOCATOR_DEFAULT` typically gives a `HARDWARE` bitmap, but it can give a software bitmap for a small image[^imagedecoder-1272].
+
+`inBitmap` reuses the pixel buffer of an old mutable bitmap. `BitmapFactory` can reuse a bitmap if the byte count of the new bitmap is not more than the allocated byte count of the old bitmap[^bitmapfactory-79]. Thus `getAllocationByteCount()` can be larger than `getByteCount()` after a reuse[^bitmap-2124].
+
+</GoDeeper>
+
+### The Bitmap object reports its native bytes
+
+`NativeAllocationRegistry` connects a native allocation to a Java object. The runtime then counts the native bytes when it schedules a garbage collection. It also frees the native allocation after the Java object becomes unreachable[^nar-41].
+
+Each `Bitmap` registers itself in two registries. The first registry has the size `getAllocationByteCount()` and a free function that does nothing, so that the runtime knows the size of the pixels. The second registry has the real free function and a default size[^bitmap-153]. The default size is 98 bytes[^nar-87]. `recycle()` frees the pixels at once, and it runs the cleaner of the first registry. Do not call `recycle()` on a bitmap that a View can still use[^bitmap-427].
+
+`dumpsys meminfo` shows these registries. `NativeAllocationRegistry.getMetrics()` adds up the metrics of each class[^nar-425]. If the libcore flag method `Flags.nativeMetrics()` returns true, `ActivityThread` prints the "Native Allocations" table[^activitythread-1952]. The table shows the metrics of the class `android.graphics.Bitmap` as the rows "Bitmap (malloced)" and "Bitmap (nonmalloced)"[^activitythread-1830]. The bitmap guide shows these rows for a 10 MB bitmap[^guide-meminfo]. Prompt 2 of "Try it" reads them.
+
+### The cache counts bytes
+
+`android.util.LruCache` is an LRU cache on a `LinkedHashMap` in access order, as the rebuild is. By default, it counts entries. If you override `sizeOf`, it counts the units that `sizeOf` returns[^lrucache-37]. `maxSize` is then the maximum total of these units[^lrucache-79]. The default `sizeOf` returns 1[^lrucache-301].
+
+`put` adds the size of the new entry to the total. Then `trimToSize` evicts the least recently used entry until the total is not more than `maxSize`[^lrucache-168]. `entryRemoved` gets each entry that the cache evicts or removes[^lrucache-257]. `evictAll` evicts all entries[^lrucache-312].
+
+This is the fix for the second flaw of the rebuild. For a bitmap cache, override `sizeOf` to return `getAllocationByteCount()`, the size of the pixel memory of the bitmap[^bitmap-2124]. Then `maxSize` is a budget in bytes.
+
+Coil keeps its strong memory cache in its own LRU cache class, `coil3.util.LruCache`[^coil-strong-6]. The `sizeOf` of the cache returns the size of each image. When the cache evicts an entry, `entryRemoved` puts the image in a weak cache[^coil-strong-11][^coil-strong-64].
+
+To size a cache, `ActivityManager.getMemoryClass()` gives the memory class of the app in megabytes. It reads the system property `dalvik.vm.heapgrowthlimit`[^activitymanager-1779]. Bitmap pixels are not in the Java heap[^guide-heap]. The optimize guide gives an example: a cache of 20% of a `memoryClass` of 256 MiB keeps about 51 MiB on a 720 × 1600 device, but two full screens of `ARGB_8888` pixels need only about 8.8 MiB. The guide gives a formula from the window size, with 20% of `memoryClass` as the upper limit[^optimize-cache-formula].
+
+### The system asks the app to trim
+
+`ComponentCallbacks2.onTrimMemory` gives the app a level[^manage-release]:
+
+- `TRIM_MEMORY_UI_HIDDEN` (20): the process showed a UI, and it does not show it now[^cc2-118].
+- `TRIM_MEMORY_BACKGROUND` (40): the process went on to the LRU list[^cc2-111].
+- The other levels carry the text "Apps are not notified of this level since API level 34"[^cc2-91].
+
+Two code paths in system_server send these levels:
+
+- `AppProfiler` sends `TRIM_MEMORY_UI_HIDDEN` to a process that showed a UI, if its process state is now `PROCESS_STATE_IMPORTANT_BACKGROUND` or less important, but not a cached state[^appprofiler-1401].
+- When `CachedAppOptimizer` schedules the freeze of a cached process, it first sends `TRIM_MEMORY_BACKGROUND` to the process[^cachedappoptimizer-1412].
+
+In the app, `ActivityThread.handleTrimMemory` calls `onTrimMemory` on each registered callback, the activities included. Then it trims the memory of the windows[^activitythread-7869]. The guide tells you to handle only `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, and to free bitmaps at `TRIM_MEMORY_UI_HIDDEN`[^manage-release].
+
+Since Android 14, by default, system_server does not send trim levels from the low-memory state. In this path, it sends only `TRIM_MEMORY_UI_HIDDEN`[^appprofiler-14-1214]. In Android 14, the DeviceConfig flag `use_modern_trim` controls this change, and its default is `true`[^amc-14-154][^amc-14-216][^amc-14-2010]. At `android-17.0.0_r1`, this path in `AppProfiler` has no check of the flag[^appprofiler-1401].
+
+Since Android 17, `handleTrimMemory` drops `TRIM_MEMORY_BACKGROUND` and higher levels if the process state of the app is `PROCESS_STATE_IMPORTANT_FOREGROUND` or more important[^activitythread-7876]. The aconfig flag `skip_bg_mem_trim_on_fg_app` controls this change. Its release value in the `cp2a` release config at `android-17.0.0_r1` is `ENABLED` and `READ_ONLY`[^flag-cp2a].
+
+Coil 3.7.0 clears its memory cache at `TRIM_MEMORY_BACKGROUND` or higher. At `TRIM_MEMORY_UI_HIDDEN`, it does not clear the cache[^coil-callbacks-122]. Instead, it sets the maximum size of the cache to `memoryCacheMaxSizePercentWhileInBackground` × the first maximum size, but only if that value is not 1.0[^coil-callbacks-73]. The default value is 1.0[^coil-loaders-84]. Thus, by default, Coil keeps its full cache at `TRIM_MEMORY_UI_HIDDEN`. The optimize guide tells you to set the value to 0.0[^optimize-loader-trim].
+
+To send a level from the shell, run `adb shell am send-trim-memory <process> <level>`[^amshell-3828]. system_server refuses a level that is not higher than the level of the last `send-trim-memory` command that it accepted for the process. It also refuses a level of `TRIM_MEMORY_UI_HIDDEN` or higher for a process whose state is `PROCESS_STATE_IMPORTANT_FOREGROUND` or more important[^ams-3755]. Prompt 3 of "Try it" shows these rules.
+
+<GoDeeper title="the Android 17 memory limiter">
+
+Since Android 17, all apps: on a device with app memory limits, the system sets the limits from the total RAM of the device[^android17-memory-limits][^android17-mem-limit-test]. `ApplicationExitInfo` shows if the limiter stopped the app[^android17-memory-limits]. To change the limits on such a device, run `am memory-limiter`[^android17-mem-limit-test].
+
+The memory limiter uses two controls of the cgroup v2 `memory` controller: `memory.high` and `memory.swap.max`[^memorylimiter-23]. A configuration file on the vendor partition sets the limits. If the file does not exist, the limiter is off[^memorylimiter-89].
+
+Heap bitmaps count toward the Android 17 app memory limits. Hardware bitmaps and shared bitmaps are outside heap budgets[^optimize-accounting].
+
+Since Android 17, for apps that target Android 17: if the bitmaps of an AppWidget update are more than a memory ceiling, the system rejects the update with an `IllegalArgumentException`. For apps that target API level 36 or lower, the system only logs a warning[^android17-widget].
+
+</GoDeeper>
+
+## Mental model
+
+A bitmap costs width × height × bytes per pixel. The size of the file does not change this cost. Thus control the three numbers before the decode. Read the bounds first. Then decode with a sample size or a target size, so that the full-size buffer never exists. Pick the config: `RGB_565` uses half the bytes of `ARGB_8888` for an opaque image, and `HARDWARE` keeps the pixels in graphics memory. The pixels of a software bitmap are in the native heap. The small Java object tells the runtime their size through `NativeAllocationRegistry`. Keep decoded bitmaps in a cache that counts bytes, not entries: an `LruCache` whose `sizeOf` returns `getAllocationByteCount()`, with a `maxSize` from the window size. When the app goes out of view, the system sends `TRIM_MEMORY_UI_HIDDEN`. Before the system freezes a cached app, it sends `TRIM_MEMORY_BACKGROUND`. At these levels, make the cache smaller or empty it.
+
+```mermaid
+flowchart TD
+  F["Encoded image"] --> B["Read the bounds: inJustDecodeBounds"]
+  B --> S["Pick inSampleSize or a target size"]
+  S --> D["Decode: allocate only the sampled pixels"]
+  D --> N["Native heap: software bitmap"]
+  D --> G["Graphics memory: HARDWARE bitmap"]
+  N --> C["LruCache: sizeOf returns getAllocationByteCount"]
+  G --> C
+  C -- "TRIM_MEMORY_UI_HIDDEN" --> R["Make the cache smaller"]
+  C -- "TRIM_MEMORY_BACKGROUND" --> E["evictAll"]
+```
+
+## Try it
+
+### 1. Sample the decode and count bytes in the cache
+
+Change `decode` in `NaiveDecoder`. Start with a sample size of 1. While the image divided by twice the sample size is still at least the target size in each dimension, double the sample size. Then allocate only one bitmap: the image size divided by the sample size. The `inSampleSize` Javadoc also describes a power of 2[^bitmapfactory-129].
+
+Change `NaiveImageCache` too. Give it a second parameter, `sizeOf: (FakeBitmap) -> Int`, with the default `{ 1 }`, as `LruCache` has[^lrucache-301]. Keep a total of `sizeOf` for the entries. After each `put`, evict the least recently used entry until the total is not more than `maxSize`, as `trimToSize` does[^lrucache-168].
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :images-and-memory:test
+```
+
+The breaking test of the decoder fails. The sample size is now 16, so the decoder allocates only a 250 × 187 bitmap, 187,000 bytes. The peak is not 48,120,000 bytes. The other tests pass. The Gradle output includes these lines:
+
+```
+NaiveDecoderTest > naiveDecode_allocatesFullResolution_forThumbnail() FAILED
+    org.opentest4j.AssertionFailedError at NaiveDecoderTest.kt:26
+
+9 tests completed, 1 failed
+```
+
+The breaking test of the cache still passes, because it uses the default `sizeOf`. The cache counts entries until you give it a `sizeOf`. With `{ it.allocationByteCount }` and a `maxSize` of 16,000,000, the cache keeps only one 1080 × 1920 bitmap, because two bitmaps are 16,588,800 bytes.
+
+### 2. Decode one image in four ways
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `imagesAndMemory` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installImagesAndMemoryRelease
+```
+
+The flavor has one activity, `ImagesAndMemoryActivity`. The activity makes a 4000 × 3000 PNG with no alpha. Then it decodes the PNG four times: as `ARGB_8888`, as `RGB_565`, with `inSampleSize` 16, and as `HARDWARE`. It logs the size and `getAllocationByteCount()` of each bitmap with the tag `ImagesAndMemory`. It keeps the three software bitmaps in an `LruCache` whose `sizeOf` returns `getAllocationByteCount()`. It keeps the `HARDWARE` bitmap in a field.
+
+Stop the app, clear the log, start the activity and read the log:
+
+```sh
+adb shell am force-stop io.github.imgurpreetsk.afp.launchapp.imagesAndMemory
+adb logcat -c
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n io.github.imgurpreetsk.afp.launchapp.imagesAndMemory/io.github.imgurpreetsk.afp.launchapp.ImagesAndMemoryActivity
+adb logcat -d -s ImagesAndMemory
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I ImagesAndMemory: png bytes=…
+… I ImagesAndMemory: ARGB_8888 4000x3000 bytes=48000000
+… I ImagesAndMemory: RGB_565 4000x3000 bytes=24000000
+… I ImagesAndMemory: inSampleSize=16 250x187 bytes=187000
+… I ImagesAndMemory: HARDWARE 4000x3000 bytes=…
+```
+
+Each log line starts with the date, the time, the PID and the thread ID. The block shows them as `…`.
+
+- The PNG file is much smaller than each decoded bitmap. The bytes of a bitmap come from its size and its config, not from the file.
+- `RGB_565` uses half the bytes of `ARGB_8888`, because the PNG is opaque[^skandroidcodec-103].
+- The `inSampleSize` decode is 250 × 187 and has 187,000 bytes, about 1/256 of the bytes of `ARGB_8888`.
+
+Print the memory of the process:
+
+```sh
+adb shell dumpsys meminfo io.github.imgurpreetsk.afp.launchapp.imagesAndMemory
+```
+
+If the "Native Allocations" table is in the output[^activitythread-1952], it includes these lines:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+   Bitmap (malloced):        …                              …
+Bitmap (nonmalloced):        …                              …
+```
+
+The `ARGB_8888` and `RGB_565` bitmaps are 72,000,000 bytes, so the "Total(kB)" of "Bitmap (malloced)" is more than 70,000. The "Bitmap (nonmalloced)" row shows bitmaps in other memory, for example `HARDWARE` bitmaps[^guide-meminfo].
+
+### 3. Send the trim levels
+
+Do this prompt after prompt 2, while the activity is on the screen. Send `TRIM_MEMORY_BACKGROUND` to the process:
+
+```sh
+adb shell am send-trim-memory io.github.imgurpreetsk.afp.launchapp.imagesAndMemory BACKGROUND
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+java.lang.IllegalArgumentException: Unable to set a background trim level on a foreground process
+…
+```
+
+system_server refuses the level, because the app is in the foreground[^ams-3755].
+
+Do the next steps of this prompt in 30 seconds or less after you press Home. Press Home, and wait 5 seconds. Then read the log:
+
+```sh
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+adb logcat -d -s ImagesAndMemory
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+… I ImagesAndMemory: onTrimMemory(20)
+```
+
+The app showed a UI and does not show it now, so `AppProfiler` sent `TRIM_MEMORY_UI_HIDDEN`[^appprofiler-1401]. The activity keeps the cache at this level.
+
+Send `TRIM_MEMORY_BACKGROUND` again, and read the log and the memory:
+
+```sh
+adb shell am send-trim-memory io.github.imgurpreetsk.afp.launchapp.imagesAndMemory BACKGROUND
+adb logcat -d -s ImagesAndMemory
+adb shell dumpsys meminfo io.github.imgurpreetsk.afp.launchapp.imagesAndMemory
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+… I ImagesAndMemory: onTrimMemory(20)
+… I ImagesAndMemory: onTrimMemory(40)
+…
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+   Bitmap (malloced):        …                              …
+Bitmap (nonmalloced):        …                              …
+```
+
+- The app is in the background now, so system_server sends the level[^ams-3755].
+- At `TRIM_MEMORY_BACKGROUND`, the activity calls `evictAll`. `entryRemoved` calls `recycle()` on each bitmap, so the native heap frees the pixels at once[^lrucache-312][^bitmap-427]. The "Total(kB)" of "Bitmap (malloced)" is more than 70,000 lower than in prompt 2.
+- The "Bitmap (nonmalloced)" row does not change, because the field keeps the `HARDWARE` bitmap.
+
+If you send `BACKGROUND` a second time, the command fails with `java.lang.IllegalArgumentException: Unable to set a higher trim level than current level`, because system_server keeps the level of the last `send-trim-memory` command that it accepted[^ams-3755]. If the log has `onTrimMemory(40)` before you send the level, `CachedAppOptimizer` sent it when it scheduled the freeze of the process[^cachedappoptimizer-1412].
+
+[^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
+[^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
+[^bitmapfactory-141]: BitmapFactory.java, lines 141–151: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#141)
+[^bitmap-596]: Bitmap.java, lines 596–610: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#596](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#596)
+[^guide-overscaled]: Bitmaps and memory, "Decoding overscaled bitmaps": [https://developer.android.com/topic/performance/memory/guide/bitmaps#overscaled-bitmaps](https://developer.android.com/topic/performance/memory/guide/bitmaps#overscaled-bitmaps)
+[^guide-unrecycled]: Bitmaps and memory, "Unrecycled transient bitmaps in frame-processing loops": [https://developer.android.com/topic/performance/memory/guide/bitmaps#unrecycled-frame-loop-bitmaps](https://developer.android.com/topic/performance/memory/guide/bitmaps#unrecycled-frame-loop-bitmaps)
+[^optimize-pipelines]: Optimize bitmap memory, "Layer 2: Image pipeline and framework architecture": [https://developer.android.com/topic/performance/memory/bitmaps#layer-pipelines](https://developer.android.com/topic/performance/memory/bitmaps#layer-pipelines)
+[^manage-release]: Manage your app's memory, "Release memory in response to events": [https://developer.android.com/topic/performance/memory/manage-app-memory#release](https://developer.android.com/topic/performance/memory/manage-app-memory#release)
+[^bitmapfactory-122]: BitmapFactory.java, lines 122–127: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#122](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#122)
+[^bitmapfactory-129]: BitmapFactory.java, lines 129–139: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#129](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#129)
+[^bitmapfactory-cpp-314]: BitmapFactory.cpp, lines 314–319: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#314](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#314)
+[^bitmapfactory-cpp-383]: BitmapFactory.cpp, lines 383–387: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#383](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#383)
+[^bitmapfactory-cpp-484]: BitmapFactory.cpp, lines 484–513: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#484](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#484)
+[^imagedecoder-1177]: ImageDecoder.java, lines 1177–1205: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java#1177](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java#1177)
+[^imagedecoder-1233]: ImageDecoder.java, lines 1233–1266: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java#1233](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java#1233)
+[^coil-decoder-127]: BitmapFactoryDecoder.kt, lines 127–142: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/decode/BitmapFactoryDecoder.kt#L127-L142](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/decode/BitmapFactoryDecoder.kt#L127-L142)
+[^bitmap-552]: Bitmap.java, lines 552–572: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#552](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#552)
+[^skandroidcodec-103]: SkAndroidCodec.cpp, lines 103–107: [https://android.googlesource.com/platform/external/skia/+/refs/tags/android-17.0.0_r1/src/codec/SkAndroidCodec.cpp#103](https://android.googlesource.com/platform/external/skia/+/refs/tags/android-17.0.0_r1/src/codec/SkAndroidCodec.cpp#103)
+[^skandroidcodec-119]: SkAndroidCodec.cpp, lines 119–121: [https://android.googlesource.com/platform/external/skia/+/refs/tags/android-17.0.0_r1/src/codec/SkAndroidCodec.cpp#119](https://android.googlesource.com/platform/external/skia/+/refs/tags/android-17.0.0_r1/src/codec/SkAndroidCodec.cpp#119)
+[^hwui-bitmap-228]: Bitmap.cpp, lines 228–234: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp#228](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp#228)
+[^hwui-bitmap-173]: Bitmap.cpp, lines 173–198: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp#173](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp#173)
+[^hwui-bitmap-200]: Bitmap.cpp, lines 200–202: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp#200](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/hwui/Bitmap.cpp#200)
+[^bitmap-628]: Bitmap.java, lines 628–635: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#628](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#628)
+[^bitmapfactory-cpp-473]: BitmapFactory.cpp, lines 473–477: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#473](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#473)
+[^bitmapfactory-cpp-643]: BitmapFactory.cpp, lines 643–658: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#643](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/libs/hwui/jni/BitmapFactory.cpp#643)
+[^imagedecoder-1272]: ImageDecoder.java, lines 1272–1308: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java#1272](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/ImageDecoder.java#1272)
+[^bitmapfactory-79]: BitmapFactory.java, lines 79–85: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#79](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/BitmapFactory.java#79)
+[^bitmap-2124]: Bitmap.java, lines 2124–2145: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#2124](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#2124)
+[^nar-41]: NativeAllocationRegistry.java, lines 41–52: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java#41](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java#41)
+[^bitmap-153]: Bitmap.java, lines 153–195: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#153](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#153)
+[^nar-87]: NativeAllocationRegistry.java, line 87: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java#87](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java#87)
+[^bitmap-427]: Bitmap.java, lines 427–451: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#427](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/graphics/java/android/graphics/Bitmap.java#427)
+[^nar-425]: NativeAllocationRegistry.java, lines 425–444: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java#425](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/util/NativeAllocationRegistry.java#425)
+[^activitythread-1830]: ActivityThread.java, lines 1830–1853: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1830](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1830)
+[^activitythread-1952]: ActivityThread.java, lines 1952–1954: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1952](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1952)
+[^guide-meminfo]: Bitmaps and memory, "1. Measuring with dumpsys meminfo": [https://developer.android.com/topic/performance/memory/guide/bitmaps#measuring-dumpsys-meminfo](https://developer.android.com/topic/performance/memory/guide/bitmaps#measuring-dumpsys-meminfo)
+[^lrucache-37]: LruCache.java, lines 37–46: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#37](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#37)
+[^lrucache-79]: LruCache.java, lines 79–90: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#79](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#79)
+[^lrucache-301]: LruCache.java, lines 301–310: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#301](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#301)
+[^lrucache-168]: LruCache.java, lines 168–226: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#168](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#168)
+[^lrucache-257]: LruCache.java, lines 257–272: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#257](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#257)
+[^lrucache-312]: LruCache.java, lines 312–317: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#312](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/LruCache.java#312)
+[^coil-strong-6]: StrongMemoryCache.kt, line 6: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt#L6](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt#L6)
+[^coil-strong-11]: StrongMemoryCache.kt, line 11: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt#L11](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt#L11)
+[^coil-strong-64]: StrongMemoryCache.kt, lines 64–75: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt#L64-L75](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/commonMain/kotlin/coil3/memory/StrongMemoryCache.kt#L64-L75)
+[^activitymanager-1779]: ActivityManager.java, lines 1779–1798: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityManager.java#1779](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityManager.java#1779)
+[^optimize-cache-formula]: Optimize bitmap memory, "Size memory caches to the active window and RAM tier": [https://developer.android.com/topic/performance/memory/bitmaps#cache-formula](https://developer.android.com/topic/performance/memory/bitmaps#cache-formula)
+[^cc2-118]: ComponentCallbacks2.java, lines 118–124: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java#118](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java#118)
+[^cc2-111]: ComponentCallbacks2.java, lines 111–116: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java#111](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java#111)
+[^cc2-91]: ComponentCallbacks2.java, lines 91–161: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java#91](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentCallbacks2.java#91)
+[^appprofiler-1401]: AppProfiler.java, lines 1401–1425: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppProfiler.java#1401](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppProfiler.java#1401)
+[^cachedappoptimizer-1412]: CachedAppOptimizer.java, lines 1412–1421: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/CachedAppOptimizer.java#1412](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/CachedAppOptimizer.java#1412)
+[^activitythread-7869]: ActivityThread.java, lines 7869–7894: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#7869](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#7869)
+[^appprofiler-14-1214]: AppProfiler.java at android-14.0.0_r1, lines 1214–1242: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/AppProfiler.java#1214](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/AppProfiler.java#1214)
+[^amc-14-154]: ActivityManagerConstants.java at android-14.0.0_r1, line 154: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java#154](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java#154)
+[^amc-14-216]: ActivityManagerConstants.java at android-14.0.0_r1, line 216: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java#216](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java#216)
+[^amc-14-2010]: ActivityManagerConstants.java at android-14.0.0_r1, lines 2010–2013: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java#2010](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerConstants.java#2010)
+[^activitythread-7876]: ActivityThread.java, lines 7876–7880: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#7876](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#7876)
+[^flag-cp2a]: skip_bg_mem_trim_on_fg_app_flag_values.textproto, lines 1–6: [https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/aconfig/cp2a/android.app/skip_bg_mem_trim_on_fg_app_flag_values.textproto#1](https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/aconfig/cp2a/android.app/skip_bg_mem_trim_on_fg_app_flag_values.textproto#1)
+[^coil-callbacks-122]: SystemCallbacks.kt, lines 122–135: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/util/SystemCallbacks.kt#L122-L135](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/util/SystemCallbacks.kt#L122-L135)
+[^coil-callbacks-73]: SystemCallbacks.kt, lines 73–90: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/util/SystemCallbacks.kt#L73-L90](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/util/SystemCallbacks.kt#L73-L90)
+[^coil-loaders-84]: imageLoaders.android.kt, line 84: [https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/imageLoaders.android.kt#L84](https://github.com/coil-kt/coil/blob/3.7.0/coil-core/src/androidMain/kotlin/coil3/imageLoaders.android.kt#L84)
+[^optimize-loader-trim]: Optimize bitmap memory, "Configure libraries for TRIM_MEMORY_UI_HIDDEN and process stop": [https://developer.android.com/topic/performance/memory/bitmaps#loader-trim](https://developer.android.com/topic/performance/memory/bitmaps#loader-trim)
+[^amshell-3828]: ActivityManagerShellCommand.java, lines 3828–3882: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#3828](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#3828)
+[^ams-3755]: ActivityManagerService.java, lines 3755–3767: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#3755](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#3755)
+[^android17-memory-limits]: Android 17 behavior changes: all apps, "App memory limits": [https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits](https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits)
+[^android17-mem-limit-test]: Android 17 behavior changes: all apps, "Test your app's behavior under the memory constraints": [https://developer.android.com/about/versions/17/behavior-changes-all#mem-limit-test](https://developer.android.com/about/versions/17/behavior-changes-all#mem-limit-test)
+[^memorylimiter-23]: MemoryLimiter.md, lines 23–27: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.md#23](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.md#23)
+[^memorylimiter-89]: MemoryLimiter.md, lines 89–97: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.md#89](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.md#89)
+[^optimize-accounting]: Optimize bitmap memory, "How platform limits and Android vitals count bitmaps": [https://developer.android.com/topic/performance/memory/bitmaps#accounting-split](https://developer.android.com/topic/performance/memory/bitmaps#accounting-split)
+[^android17-widget]: Android 17 behavior changes: apps that target Android 17, "Memory limit widget": [https://developer.android.com/about/versions/17/behavior-changes-17#memory-limit-widget](https://developer.android.com/about/versions/17/behavior-changes-17#memory-limit-widget)
