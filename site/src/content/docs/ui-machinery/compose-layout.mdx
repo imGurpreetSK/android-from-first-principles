@@ -180,7 +180,7 @@ In a `Row`, `Modifier.weight` adds a `LayoutWeightElement` to the chain[^row-383
 
 ### Only the nodes that need it
 
-Compose does not lay out the whole tree again if it does not have to[^phases-3-phases]. If a node needs a new measure, `requestRemeasure` marks the node. If the parent does not already need a measure, it also adds the node to `relayoutNodes`, a set that keeps its nodes in order of depth[^measureandlayoutdelegate-47][^measureandlayoutdelegate-200]. The next `measureAndLayout` pass takes the nodes from that set[^measureandlayoutdelegate-398].
+Compose does not lay out the whole tree again if it does not have to[^phases-3-phases]. If a node needs a new measure, `requestRemeasure` marks the node. If the node is placed and its parent does not already need a measure, it also adds the node to `relayoutNodes`, a set that keeps its nodes in order of depth[^measureandlayoutdelegate-47][^measureandlayoutdelegate-200]. The next `measureAndLayout` pass takes the nodes from that set[^measureandlayoutdelegate-398].
 
 ### The View at the root
 
