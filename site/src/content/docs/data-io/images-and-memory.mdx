@@ -156,7 +156,7 @@ To size a cache, `ActivityManager.getMemoryClass()` gives the memory class of th
 
 Two code paths in system_server send these levels:
 
-- `AppProfiler` sends `TRIM_MEMORY_UI_HIDDEN` to a process that showed a UI and moved to a background process state[^appprofiler-1401].
+- `AppProfiler` sends `TRIM_MEMORY_UI_HIDDEN` to a process that showed a UI, if its process state is now `PROCESS_STATE_IMPORTANT_BACKGROUND` or less important, but not a cached state[^appprofiler-1401].
 - When `CachedAppOptimizer` schedules the freeze of a cached process, it first sends `TRIM_MEMORY_BACKGROUND` to the process[^cachedappoptimizer-1412].
 
 In the app, `ActivityThread.handleTrimMemory` calls `onTrimMemory` on each registered callback, the activities included. Then it trims the memory of the windows[^activitythread-7869]. The guide tells you to handle only `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, and to release bitmaps at `TRIM_MEMORY_UI_HIDDEN`[^manage-release].
