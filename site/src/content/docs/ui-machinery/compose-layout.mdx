@@ -129,7 +129,7 @@ Compose does not allow this flaw. The docs of `Measurable` say: "A [Measurable] 
 
 `then` joins two modifiers into a `CombinedModifier`[^modifier-108]. A `CombinedModifier` holds an `outer` modifier that wraps an `inner` modifier[^modifier-388]. The docs of `Modifier` say that an element to the left of another element affects all of the elements after it[^modifier-77].
 
-A `ModifierNodeElement` is a modifier element that makes a `Modifier.Node`. The element holds little more than the information to create and update its node. The first time that a layout gets the element, `create` makes the node. If the inputs change, `update` brings the node that exists up to date. Each element must implement `equals` and `hashCode`[^modifiernodeelement-30]. `updateFrom` uses `equals` to find the nodes that it can keep.
+A `ModifierNodeElement` is a modifier element that makes a `Modifier.Node`. The element holds little more than the information to create and update its node. The first time that a layout gets the element, `create` makes the node. If the inputs change, `update` brings the node that exists up to date. Each element must implement `equals` and `hashCode`[^modifiernodeelement-30]. `updateFrom` uses `equals` to find the nodes that need no update.
 
 <GoDeeper title="How NodeChain updates the chain on recomposition">
 
