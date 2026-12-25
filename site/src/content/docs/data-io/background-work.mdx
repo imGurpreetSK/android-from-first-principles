@@ -146,7 +146,7 @@ Since Android 11, if an app is debuggable and calls the JobScheduler API more of
 
 Since Android 13, the system tries to predict the next launch of an app. It runs the prefetch jobs of the app before that launch[^android-13-prefetch].
 
-Since Android 14, shortly after an app process enters the cached state, the system stops its background work until a component of the app is active again. This rule does not affect JobScheduler and WorkManager[^android-14-cached].
+Since Android 14, shortly after an app process enters the cached state, the system stops its background work until a component of the app is active again. The documentation says that this rule should not affect apps that use JobScheduler and WorkManager[^android-14-cached].
 
 Since Android 16, the job runtime quota also applies to apps in the active bucket. It also applies to a job that starts while the app is visible and continues after the app becomes invisible, and to a job that runs at the same time as a foreground service[^android-16-quota]. If the garbage collector frees the `JobParameters` object of a job before the app calls `jobFinished`, and the job then times out, the job gets the stop reason `STOP_REASON_TIMEOUT_ABANDONED`[^android-16-abandoned]. The system ignores `setImportantWhileForeground`[^android-16-important].
 
