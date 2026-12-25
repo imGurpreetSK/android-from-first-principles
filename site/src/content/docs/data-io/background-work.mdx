@@ -177,7 +177,7 @@ Doze limits the work of all apps while nobody uses the device. Standby buckets a
 
 `QuotaController` tracks if an app used all the job quota of its bucket[^quotacontroller-95]. It does not limit jobs while the device charges[^quotacontroller-113], except the jobs of an app in the restricted bucket[^quotacontroller-976]. For example, an app in the rare bucket can run jobs for a total of 10 minutes in any period of 24 hours[^power-details]. The documentation gives the limits of jobs, alarms and network access in two tables: one for each standby bucket[^power-details], and one for each device state[^power-details-device-state].
 
-In the restricted bucket, a job also gets dynamic constraints: charging, battery not low, connectivity and idle[^jobstatus-255][^jobstatus-1603]. If the job needs no network, `JobStatus` removes connectivity from these constraints[^jobstatus-2814]. If the app has no quota left, the job can run only when its dynamic constraints are satisfied[^jobstatus-2929].
+In the restricted bucket, a job also gets dynamic constraints: charging, battery not low, connectivity and idle[^jobstatus-255][^jobstatus-1603]. If the job needs no network, `JobStatus` removes connectivity from these constraints[^jobstatus-2814]. If the app has no quota left, a job that is not an expedited job can run only when its dynamic constraints are satisfied[^jobstatus-2929].
 
 Since Android 12, the restricted bucket is on by default. Android 11 added this bucket[^android-12-restricted].
 
