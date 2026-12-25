@@ -85,7 +85,7 @@ If Room runs a DAO write in a transaction, `internalPerform` syncs the triggers 
 
 The refresh runs in a coroutine that the tracker launches[^tracker-384]. If the connection is in a transaction, the refresh stops. Otherwise, the refresh starts an `IMMEDIATE` transaction. In this transaction, the refresh reads the IDs of the tables with `invalidated = 1` and sets their flags back to 0. Then the refresh increments the version of each changed table and calls the callback of the tracker[^tracker-406][^tracker-443].
 
-The `Flow` of a DAO query starts from the invalidation flow of its tables. The invalidation flow emits the names of the observed tables that have a new version[^tracker-229]. Room conflates the invalidation flow and maps each item to a new run of the query[^flowbuilder-31].
+The `Flow` of a DAO query starts from the invalidation flow of its tables. At the start, the invalidation flow emits the names of all the tables of the query once[^flowbuilder-31][^tracker-229]. Then it emits the names of the observed tables that have a new version[^tracker-229]. Room conflates the invalidation flow and maps each item to a run of the query[^flowbuilder-31].
 
 Compare this with the rebuild:
 
