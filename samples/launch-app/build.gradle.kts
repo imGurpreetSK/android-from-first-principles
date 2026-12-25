@@ -69,6 +69,45 @@ android {
             // The API level of the Android 17 baseline of the chapter.
             targetSdk = 37
         }
+        // The app of the views chapter. Its device prompts run installViewsRelease.
+        create("views") {
+            dimension = "chapter"
+            applicationIdSuffix = ".views"
+            // The API level of the Android 17 baseline of the chapter.
+            targetSdk = 37
+        }
+        // The app of the rendering-pipeline chapter. Its device prompts run installRenderingPipelineRelease.
+        create("renderingPipeline") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".renderingPipeline"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the touch-dispatch chapter. Its device prompts run installTouchDispatchRelease.
+        create("touchDispatch") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".touchDispatch"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the sqlite-and-room chapter. Its device prompts run installSqliteAndRoomRelease.
+        create("sqliteAndRoom") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".sqliteAndRoom"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the networking chapter. Its device prompts run installNetworkingRelease.
+        create("networking") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".networking"
+            // The cleartext default of the platform depends on targetSdk. The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
         // The app of the background-work chapter. Its device prompts run installBackgroundWorkRelease.
         create("backgroundWork") {
             dimension = "chapter"
@@ -86,6 +125,8 @@ dependencies {
     // The versions of the checked stamp of the coroutines chapter. kotlinx-coroutines 1.11.0 asks for kotlin-stdlib 2.2.20, so the second line sets 2.4.21.
     "coroutinesImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     "coroutinesImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    // The version of the checked stamp of the networking chapter.
+    "networkingImplementation"("com.squareup.okhttp3:okhttp:5.5.1")
     // The version of the checked stamp of the background-work chapter.
     "backgroundWorkImplementation"("androidx.work:work-runtime:2.12.0")
 }
