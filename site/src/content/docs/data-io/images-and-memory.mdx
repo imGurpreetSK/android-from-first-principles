@@ -100,7 +100,7 @@ One 1080 × 1920 bitmap in `ARGB_8888` uses 8,294,400 bytes[^guide-configs]. The
 `BitmapFactory.Options` controls a decode:
 
 - If `inJustDecodeBounds` is true, the decoder returns no bitmap. It only sets the `out…` fields, for example the width and the height. Thus the app reads the size of the image and allocates no pixels[^bitmapfactory-122].
-- `inSampleSize` asks the decoder for a smaller image. The value is the number of pixels in each dimension that become one pixel of the bitmap. For example, `inSampleSize` 4 gives 1/4 of the width, 1/4 of the height and 1/16 of the pixels. The decoder rounds the value down to a power of 2[^bitmapfactory-129].
+- `inSampleSize` asks the decoder for a smaller image. The value is the number of pixels in each dimension that become one pixel of the bitmap. For example, `inSampleSize` 4 gives 1/4 of the width, 1/4 of the height and 1/16 of the pixels. The Javadoc says that the decoder rounds the value down to a power of 2[^bitmapfactory-129]. At `android-17.0.0_r1`, the native decoder gives the value to the codec unchanged[^bitmapfactory-cpp-314][^bitmapfactory-cpp-383][^bitmapfactory-cpp-484].
 - `inPreferredConfig` asks for a config. The default is `ARGB_8888`. If the image has per-pixel alpha, the decoder picks a config that also has alpha[^bitmapfactory-141].
 
 The native decoder, `BitmapFactory.cpp`, reads `inSampleSize`. It changes a value of 0 or less to 1[^bitmapfactory-cpp-314]. It gets the output size from the codec with `getSampledDimensions(sampleSize)`[^bitmapfactory-cpp-383]. It allocates the pixels for that size only. Then it gives the sample size to the codec in `codecOptions.fSampleSize`, and the codec writes the sampled pixels straight into that buffer[^bitmapfactory-cpp-484]. The full-size pixel buffer never exists. This is the fix for the first flaw of the rebuild.
@@ -202,7 +202,7 @@ flowchart TD
 
 ### 1. Sample the decode and count bytes in the cache
 
-Change `decode` in `NaiveDecoder`. Start with a sample size of 1. While the image divided by twice the sample size is still at least the target size in each dimension, double the sample size. Then allocate only one bitmap: the image size divided by the sample size. `BitmapFactory` also uses a power of 2[^bitmapfactory-129].
+Change `decode` in `NaiveDecoder`. Start with a sample size of 1. While the image divided by twice the sample size is still at least the target size in each dimension, double the sample size. Then allocate only one bitmap: the image size divided by the sample size. The `inSampleSize` Javadoc also describes a power of 2[^bitmapfactory-129].
 
 Change `NaiveImageCache` too. Give it a second parameter, `sizeOf: (FakeBitmap) -> Int`, with the default `{ 1 }`, as `LruCache` has[^lrucache-301]. Keep a total of `sizeOf` for the entries. After each `put`, evict the least recently used entry until the total is not more than `maxSize`, as `trimToSize` does[^lrucache-168].
 
