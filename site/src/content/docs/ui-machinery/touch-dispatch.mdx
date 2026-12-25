@@ -68,7 +68,7 @@ The rebuild is a dispatcher in plain Kotlin, in the module `samples/touch-dispat
 
 `Node` stands in for a View or a ViewGroup. Its bounds are in window coordinates, so the rebuild needs no offset for each child. `pressed` is true from `DOWN` until `UP` or `CANCEL`. `received` records each action that the node got, so that the tests can read it.
 
-`hitTest` finds the topmost node under a point. ViewGroup scans its children from front to back: from the last child to the first[^viewgroup-2839]. `hitTest` does the same. If no child contains the point, the node itself is the result:
+`hitTest` finds the topmost node under a point. ViewGroup scans its children from front to back[^viewgroup-2839]. By default, this is from the last child to the first. If a child has a Z value that is not 0, ViewGroup sorts the children by Z first[^viewgroup-4587]. If a ViewGroup sets a custom drawing order, it scans in that order[^viewgroup-2839]. `hitTest` scans from the last child to the first. If no child contains the point, the node itself is the result:
 
 <Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="node" />
 
@@ -381,6 +381,7 @@ adb shell input swipe 540 1200 540 600 300
 [^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
 [^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
 [^viewgroup-2839]: ViewGroup.java, lines 2839–2849: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839)
+[^viewgroup-4587]: ViewGroup.java, lines 4587–4621: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4587](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4587)
 [^motionevent-182]: MotionEvent.java, lines 182–195: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#182](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#182)
 [^viewgroup-guide-intercept]: Manage touch events in a ViewGroup, "Intercept touch events in a ViewGroup": [https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#intercept](https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#intercept)
 [^input-pipeline]: Input, "Input pipeline": [https://source.android.com/docs/core/interaction/input#input-pipeline](https://source.android.com/docs/core/interaction/input#input-pipeline)
