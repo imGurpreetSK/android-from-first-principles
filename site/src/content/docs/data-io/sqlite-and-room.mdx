@@ -112,7 +112,7 @@ The journal mode of Room is `AUTOMATIC` by default[^roomdb-916]. `AUTOMATIC` res
 
 `SQLiteDatabaseConfiguration` resolves the journal mode of a file database that the app opens for writes. If WAL is on, the mode is WAL. Otherwise, the mode is the journal mode that the app sets, or the default journal mode[^config-250]. In WAL mode, the sync mode is the WAL sync mode, unless the app sets a sync mode[^config-283]. When a connection opens, it sets the resolved journal mode with `PRAGMA journal_mode`[^conn-291][^conn-447].
 
-The defaults come from framework resources[^global-87]. The AOSP values are[^configxml-2622]:
+The defaults come from framework resources, unless a `debug.sqlite` system property sets a value[^global-87]. The AOSP values are[^configxml-2622]:
 
 - default journal mode: `TRUNCATE`
 - default sync mode: `FULL`
