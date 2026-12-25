@@ -171,7 +171,7 @@ To send a level from the shell, run `adb shell am send-trim-memory <process> <le
 
 <GoDeeper title="the Android 17 memory limiter">
 
-Since Android 17, all apps: the system sets app memory limits from the total RAM of the device. `ApplicationExitInfo` shows if the limiter stopped the app[^android17-memory-limits]. To change the limits on a device, run `am memory-limiter`[^android17-mem-limit-test].
+Since Android 17, all apps: on a device with app memory limits, the system sets the limits from the total RAM of the device[^android17-memory-limits][^android17-mem-limit-test]. `ApplicationExitInfo` shows if the limiter stopped the app[^android17-memory-limits]. To change the limits on such a device, run `am memory-limiter`[^android17-mem-limit-test].
 
 The memory limiter uses two controls of the cgroup v2 `memory` controller: `memory.high` and `memory.swap.max`[^memorylimiter-23]. A configuration file on the vendor partition sets the limits. If the file does not exist, the limiter is off[^memorylimiter-89].
 
