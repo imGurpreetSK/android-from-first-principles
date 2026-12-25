@@ -321,7 +321,7 @@ adb shell pidof io.github.imgurpreetsk.afp.launchapp.backgroundWork
 …
 ```
 
-The two PIDs are the same. The job stayed in `system_server` after the end of the old process. To run the job, `system_server` bound to `SystemJobService`, and the bind started a new process.
+The PID in the log line and the PID that the second `pidof` prints are the same. The first `pidof` printed nothing, so this PID is the PID of a new process. The job stayed in `system_server` after the end of the old process. To run the job, `system_server` bound to `SystemJobService`, and the bind started a new process.
 
 ### 3. Hold the job with Doze and the restricted bucket
 
