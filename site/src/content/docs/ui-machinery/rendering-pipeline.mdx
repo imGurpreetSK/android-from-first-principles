@@ -79,7 +79,7 @@ The real `Choreographer` sees the same problem. If `doFrame` starts one frame in
 
 `ThreadedRenderer` sends the render work to a render thread. A comment in the class gives the rule: the UI thread can block on the render thread, but the render thread must never block on the UI thread. `ThreadedRenderer` makes a `RenderProxy`, and the `RenderProxy` makes and manages a `CanvasContext` on the render thread[^threadedrenderer-48].
 
-`RenderThread::getInstance` makes one `RenderThread` object and starts it with the name `RenderThread`. Each later call returns the same object[^renderthread-175]. Thus a process has one render thread. If the process is not isolated, the render thread makes its own `Choreographer` and uses it as its VSYNC source[^renderthread-203]. Its loop waits for work and then runs the tasks of its queue[^renderthread-420].
+`RenderThread::getInstance` makes one `RenderThread` object and starts it with the name `RenderThread`. Each later call returns the same object[^renderthread-175]. Thus a process has one render thread. If the process is not isolated, the render thread makes its own native `AChoreographer` and uses it as its VSYNC source[^renderthread-203]. Its loop waits for work and then runs the tasks of its queue[^renderthread-420].
 
 ### The UI thread records
 
