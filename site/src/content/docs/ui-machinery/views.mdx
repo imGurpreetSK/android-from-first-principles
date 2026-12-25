@@ -148,7 +148,7 @@ A parent can call `measure()` on a child more than one time. For example, a pare
 
 <GoDeeper title="FrameLayout measures some children two times">
 
-`FrameLayout.onMeasure()` measures each child that is not `GONE`. After a call to `setMeasureAllChildren(true)`, it also measures each `GONE` child. It adds its padding to the size of its largest child, and it resolves this size against its own specs[^framelayout-179]. If a spec of the `FrameLayout` is not `EXACTLY`, and more than one measured child has `MATCH_PARENT`, it measures those children a second time. Each `MATCH_PARENT` dimension then gets an `EXACTLY` spec: the measured size of the `FrameLayout`, minus its padding and the margins of the child[^framelayout-229]. `onLayout()` puts each child at a position from its gravity and its margins. The default gravity is top and start[^framelayout-269][^framelayout-60].
+`FrameLayout.onMeasure()` measures each child that is not `GONE`. After a call to `setMeasureAllChildren(true)`, it also measures each `GONE` child. It takes the largest width and the largest height of the measured children, with their margins. It adds its padding, applies its minimum size, and resolves the result against its own specs[^framelayout-179]. If a spec of the `FrameLayout` is not `EXACTLY`, and more than one measured child has `MATCH_PARENT`, it measures those children a second time. Each `MATCH_PARENT` dimension then gets an `EXACTLY` spec: the measured size of the `FrameLayout`, minus its padding and the margins of the child[^framelayout-229]. `onLayout()` puts each child at a position from its gravity and its margins. The default gravity is top and start[^framelayout-269][^framelayout-60].
 
 </GoDeeper>
 
