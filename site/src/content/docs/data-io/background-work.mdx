@@ -57,7 +57,7 @@ import GoDeeper from '../../../components/GoDeeper.astro';
 
 ## The problem
 
-An app often has work that must finish after the user leaves the app, for example an upload or a sync. Kotlin coroutines and Java threads do asynchronous work. The system does not guarantee that asynchronous work finishes if the app leaves a valid lifecycle stage, for example the foreground[^background-tasks-async]. For work that must continue after the user leaves the app, Android has the task scheduling APIs: WorkManager and the platform JobScheduler. In most cases, use WorkManager[^background-tasks-scheduling].
+An app often has work that must finish after the user leaves the app, for example an upload or a sync. Kotlin coroutines and Java threads do asynchronous work. The system does not guarantee that asynchronous work finishes if the app leaves a valid lifecycle stage, for example the foreground[^background-tasks-async]. For work that must continue after the user leaves the app, Android has the task scheduling APIs: WorkManager and the platform JobScheduler. In most cases, use WorkManager[^background-tasks-scheduling]. WorkManager is for work that must run also if the app exits or the device restarts[^persistent-reliable].
 
 A scheduler for this work must solve two problems:
 
@@ -382,6 +382,7 @@ adb shell dumpsys deviceidle disable deep
 
 [^background-tasks-async]: Background tasks overview, "Asynchronous work": [https://developer.android.com/develop/background-work/background-tasks#asynchronous-work](https://developer.android.com/develop/background-work/background-tasks#asynchronous-work)
 [^background-tasks-scheduling]: Background tasks overview, "Task scheduling APIs": [https://developer.android.com/develop/background-work/background-tasks#background-work](https://developer.android.com/develop/background-work/background-tasks#background-work)
+[^persistent-reliable]: Persistent work, "Use WorkManager for reliable work": [https://developer.android.com/develop/background-work/background-tasks/persistent#reliable](https://developer.android.com/develop/background-work/background-tasks/persistent#reliable)
 [^doze-understand]: Optimize for Doze and App Standby, "Understand Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#understand_doze)
 [^doze]: Optimize for Doze and App Standby: [https://developer.android.com/training/monitoring-device-state/doze-standby](https://developer.android.com/training/monitoring-device-state/doze-standby)
 [^android-14-cached]: Android 14 behavior changes, "System enforces cached-app resource usage": [https://developer.android.com/about/versions/14/behavior-changes-all#cached-apps](https://developer.android.com/about/versions/14/behavior-changes-all#cached-apps)
