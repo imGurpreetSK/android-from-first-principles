@@ -126,9 +126,9 @@ A `TracedInputListener` wraps each stage after InputReader[^inputmanager-141].
 
 Since Android 17, for all apps, if an app requests pointer capture and the user uses a touchpad, the system recognizes pointer movement and scroll gestures. It reports them to the app as the movement and scroll of a captured mouse. Before, the app got the absolute finger positions. To get the absolute data, an app calls `View.requestPointerCapture(int)` with `View.POINTER_CAPTURE_MODE_ABSOLUTE`[^android-17-touchpad].
 
-### Each window gets an input channel
+### A window gets an input channel
 
-For each window, `WindowState.openInputChannel` asks the input manager for a new input channel. The window manager keeps the token of the channel, and maps the token to the window[^windowstate-2680]. InputDispatcher makes a pair of channels. It keeps the server end in a new connection and returns the client end[^inputdispatcher-6431]. Each end of the pair is a Unix domain socket of type `SOCK_SEQPACKET`[^inputtransport-359]. `openInputChannelPair` requests a send buffer and a receive buffer of 32 KB for each socket with `setsockopt`[^inputtransport-97][^inputtransport-359].
+`WindowState.openInputChannel` asks the input manager for a new input channel for its window. The window manager keeps the token of the channel, and maps the token to the window[^windowstate-2680]. InputDispatcher makes a pair of channels. It keeps the server end in a new connection and returns the client end[^inputdispatcher-6431]. Each end of the pair is a Unix domain socket of type `SOCK_SEQPACKET`[^inputtransport-359]. `openInputChannelPair` requests a send buffer and a receive buffer of 32 KB for each socket with `setsockopt`[^inputtransport-97][^inputtransport-359].
 
 ViewRootImpl gives an `InputChannel` to `addToDisplayAsUser` when it adds the window[^viewrootimpl-1784]. Then it wraps the channel in a `WindowInputEventReceiver` on the Looper of the current thread[^viewrootimpl-1893].
 
