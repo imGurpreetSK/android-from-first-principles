@@ -89,7 +89,7 @@ The `Flow` of a DAO query starts from the invalidation flow of its tables. The i
 
 Compare this with the rebuild:
 
-- A trigger changes the flag only if the flag is 0[^tracker-327]. Thus N inserts into one table in one transaction set one flag, and one refresh reads it.
+- Each observed table has one row in `room_table_modification_log`. A trigger sets the flag in the row of its table[^tracker-327][^tracker-463]. Thus N inserts into one table in one transaction leave one flag, and one refresh reads it. A trigger changes the flag only if the flag is 0, so the later triggers do not write the row again[^tracker-327].
 - `internalPerform` calls `refreshAsync` only after the outermost transaction ends[^dbutil-56]. Thus an observer runs its query after the end of the transaction, and the query reads only the rows that the database kept.
 
 <GoDeeper title="Room with a SQLiteDriver">
