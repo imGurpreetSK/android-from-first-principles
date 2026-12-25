@@ -138,7 +138,7 @@ Each `Bitmap` registers itself in two registries. The first registry has the siz
 
 `android.util.LruCache` is an LRU cache on a `LinkedHashMap` in access order, as the rebuild is. By default, it counts entries. If you override `sizeOf`, it counts the units that `sizeOf` returns[^lrucache-37]. `maxSize` is then the maximum total of these units[^lrucache-79]. The default `sizeOf` returns 1[^lrucache-301].
 
-`put` adds the size of the new entry to the total. Then `trimToSize` removes the least recently used entry until the total is not more than `maxSize`[^lrucache-168]. `entryRemoved` gets each entry that the cache evicts or removes[^lrucache-257]. `evictAll` removes all entries[^lrucache-312].
+`put` adds the size of the new entry to the total. Then `trimToSize` evicts the least recently used entry until the total is not more than `maxSize`[^lrucache-168]. `entryRemoved` gets each entry that the cache evicts or removes[^lrucache-257]. `evictAll` evicts all entries[^lrucache-312].
 
 This is the fix for the second flaw of the rebuild. For a bitmap cache, override `sizeOf` to return `getAllocationByteCount()`, the size of the pixel memory of the bitmap[^bitmap-2124]. Then `maxSize` is a budget in bytes.
 
@@ -204,7 +204,7 @@ flowchart TD
 
 Change `decode` in `NaiveDecoder`. Start with a sample size of 1. While the image divided by twice the sample size is still at least the target size in each dimension, double the sample size. Then allocate only one bitmap: the image size divided by the sample size. `BitmapFactory` also uses a power of 2[^bitmapfactory-129].
 
-Change `NaiveImageCache` too. Give it a second parameter, `sizeOf: (FakeBitmap) -> Int`, with the default `{ 1 }`, as `LruCache` has[^lrucache-301]. Keep a total of `sizeOf` for the entries. After each `put`, remove the least recently used entry until the total is not more than `maxSize`, as `trimToSize` does[^lrucache-168].
+Change `NaiveImageCache` too. Give it a second parameter, `sizeOf: (FakeBitmap) -> Int`, with the default `{ 1 }`, as `LruCache` has[^lrucache-301]. Keep a total of `sizeOf` for the entries. After each `put`, evict the least recently used entry until the total is not more than `maxSize`, as `trimToSize` does[^lrucache-168].
 
 From the repo root, run the tests of the rebuild:
 
