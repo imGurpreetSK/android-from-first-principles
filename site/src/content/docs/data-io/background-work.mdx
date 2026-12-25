@@ -112,7 +112,7 @@ The test passes, so the flaw occurs: no job runs. The list and the timer of the 
 
 WorkManager creates `SystemJobScheduler` as its background scheduler, and it turns on its `SystemJobService`[^schedulers-253]. For each `WorkSpec`, `SystemJobScheduler` converts the `WorkSpec` to a `JobInfo` and gives the `JobInfo` to the platform `JobScheduler`[^systemjobscheduler-189]. The converter copies the constraints of the work: charging, device idle and network[^systemjobinfoconverter-79]. On API level 26 and higher, it also copies battery not low and storage not low[^systemjobinfoconverter-125]. On API level 31 and higher, it makes an expedited work an expedited job, unless the work is a retry or has a delay[^systemjobinfoconverter-132]. On API level 34 and higher, WorkManager puts its jobs in the JobScheduler namespace `androidx.work.systemjobscheduler`[^jobschedulerext-30].
 
-Thus each work request becomes a platform job in `system_server`. The Doze documentation says the same: WorkManager uses JobScheduler, so in Doze, the tasks of WorkManager do not run[^doze-restrictions].
+Thus each work request becomes a platform job in `system_server`. The Doze documentation says the same: WorkManager uses JobScheduler, so in Doze, the tasks of WorkManager do not run[^doze-restrictions]. The code has exceptions, for example most expedited jobs. [Doze puts the work of all apps into one window](#doze-puts-the-work-of-all-apps-into-one-window) lists them.
 
 ### system_server keeps the job
 
