@@ -192,7 +192,7 @@ Compose UI runs inside a View. `AndroidComposeView` is a `ViewGroup`[^androidcom
 
 It makes the root constraints from these values with `Constraints.fitPrioritizingHeight`, and gives them to the root[^androidcomposeview-2197]. `onLayout` and `dispatchDraw` run `measureAndLayout`[^androidcomposeview-2258][^androidcomposeview-2447].
 
-Since Android 15, apps that target Android 15 (API level 35) are edge-to-edge by default on devices that run Android 15. If such an app is not already edge-to-edge, it must handle the insets[^android-15-edge-to-edge].
+Since Android 15, apps that target Android 15 (API level 35) are edge-to-edge by default on devices that run Android 15. If such an app is not already edge-to-edge, it must handle the insets[^android-15-edge-to-edge]. On Android 15, such an app can opt out if its theme sets `windowOptOutEdgeToEdgeEnforcement` to true[^android-16-edge-to-edge].
 
 Since Android 16, apps that target Android 16 (API level 36) cannot opt out of edge-to-edge on devices that run Android 16. On these devices, `windowOptOutEdgeToEdgeEnforcement` has no effect for these apps[^android-16-edge-to-edge].
 
