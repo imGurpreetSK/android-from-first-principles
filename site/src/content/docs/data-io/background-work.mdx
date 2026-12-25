@@ -190,7 +190,7 @@ Since Android 14, if the jobs of an app cause ANRs many times because of timeout
 JobScheduler is for work that can wait. Two other APIs are for work that cannot wait:
 
 - **AlarmManager** starts work at a set time, also when the app does not run[^alarms]. For an exact alarm, an app that targets Android 13 or higher declares the `SCHEDULE_EXACT_ALARM` or the `USE_EXACT_ALARM` permission[^alarms-exact-permission].
-- **A foreground service** runs a task at once, and the system does not interrupt it. The user must notice it[^background-tasks-foreground-services].
+- **A foreground service** runs a task at once. Use it for a task that should not stop. The service must be noticeable to the user[^background-tasks-foreground-services].
 
 <GoDeeper title="how ActiveServices enforces the rules of foreground services">
 
