@@ -225,7 +225,7 @@ Since Android 15, all apps: if an app starts a network request outside a valid p
 
 Since Android 15, apps that target Android 15: the platform does not permit TLS 1.0 and TLS 1.1[^android-15-tls].
 
-Since Android 17, apps that target Android 17: the platform uses Encrypted Client Hello (ECH) for TLS connections, if the networking library, for example OkHttp, supports ECH and the server supports ECH[^android-17-ech]. To connect to devices on the local network, the app needs the `ACCESS_LOCAL_NETWORK` runtime permission or a system device picker[^android-17-local-network]. Certificate Transparency is on by default[^android-17-ct].
+Since Android 17, apps that target Android 17: the platform uses Encrypted Client Hello (ECH) for TLS connections, if the networking library, for example OkHttp, supports ECH and the server supports ECH[^android-17-ech]. In OkHttp 5.5.1, a client with the default `Dns` gives the platform no ECH config[^routeselector-226][^dns-291][^platform-88][^dns-54]. The Go deeper box below shows why, and the `Dns` that can give one. To connect to devices on the local network, the app needs the `ACCESS_LOCAL_NETWORK` runtime permission or a system device picker[^android-17-local-network]. Certificate Transparency is on by default[^android-17-ct].
 
 <GoDeeper title="ECH in OkHttp 5.5.1">
 
