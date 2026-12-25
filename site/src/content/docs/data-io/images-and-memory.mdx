@@ -339,7 +339,7 @@ Bitmap (nonmalloced):        …                              …
 - At `TRIM_MEMORY_BACKGROUND`, the activity calls `evictAll`. `entryRemoved` calls `recycle()` on each bitmap, so the native heap frees the pixels at once[^lrucache-312][^bitmap-427]. The "Total(kB)" of "Bitmap (malloced)" is more than 70,000 lower than in prompt 2.
 - The "Bitmap (nonmalloced)" row does not change, because the field keeps the `HARDWARE` bitmap.
 
-If you send `BACKGROUND` a second time, system_server prints `Unable to set a higher trim level than current level`, because it keeps the level that it sent last[^ams-3755]. If the log has `onTrimMemory(40)` before you send the level, `CachedAppOptimizer` sent it when it scheduled the freeze of the process[^cachedappoptimizer-1412].
+If you send `BACKGROUND` a second time, the command fails with `java.lang.IllegalArgumentException: Unable to set a higher trim level than current level`, because system_server keeps the level that it sent last[^ams-3755]. If the log has `onTrimMemory(40)` before you send the level, `CachedAppOptimizer` sent it when it scheduled the freeze of the process[^cachedappoptimizer-1412].
 
 [^guide-heap]: Bitmaps and memory, "Heap bitmaps (native heap)": [https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native](https://developer.android.com/topic/performance/memory/guide/bitmaps#heap-bitmaps-native)
 [^guide-configs]: Bitmaps and memory, "Bitmap configurations and pixel data": [https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs](https://developer.android.com/topic/performance/memory/guide/bitmaps#bitmap-configs)
