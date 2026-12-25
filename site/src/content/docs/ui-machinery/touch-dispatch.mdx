@@ -95,7 +95,7 @@ The rebuild has a second gap. A parent cannot take a gesture from a child. A scr
 
 ## The real thing
 
-A touch goes through two parts of the system. The input system reads the touchscreen and picks a window. Then the app gives the event to the views of that window. Each part picks its target one time, when the gesture starts.
+A touch goes through two parts of the system. The input system reads the touchscreen and picks a window. Then the app gives the event to the views of that window. Each part picks its target when a finger goes down, not for each event.
 
 ### From the kernel to a motion event
 
@@ -134,11 +134,11 @@ ViewRootImpl gives an `InputChannel` to `addToDisplayAsUser` when it adds the wi
 
 The dispatcher must also know where each window is. The window manager fills an `InputWindowHandle` for each window that has a channel token and a surface. The window must also be able to get touch input, and the window manager must not have removed it[^inputmonitor-619]. The handle holds the channel token, the flags and the touchable region of the window[^inputmonitor-253]. If a value of the handle changed, the window manager applies the handle to the surface of the window in a SurfaceControl transaction[^inputmonitor-679]. InputDispatcher gets the list of windows of each display in `onWindowInfosChanged`[^inputdispatcher-7373].
 
-### The dispatcher picks a window one time for each gesture
+### The dispatcher picks a window when a finger goes down
 
-InputDispatcher does not search the windows again for each event. It starts a new gesture on a down action, and also on a scroll action and on the hover enter and hover move actions[^inputdispatcher-2564]. For a new gesture, it finds the touched window at the position of the pointer[^inputdispatcher-2587]. It saves the result in a touch state, so that the later events of the gesture can use it. A scroll event is the exception: its touch state is valid for that one event only[^inputdispatcher-2943].
+InputDispatcher does not search the windows again for each event. It starts a new gesture on a down action, and also on a scroll action and on the hover enter and hover move actions[^inputdispatcher-2564]. For a new gesture, it finds the touched window at the position of the pointer[^inputdispatcher-2587]. It also finds a window for each later finger that goes down on a touchscreen, because it splits the touch of each source that is not a mouse[^inputdispatcher-2587][^inputdispatcher-753]. It saves the result in a touch state, so that the later events of the gesture can use it. A scroll event is the exception: its touch state is valid for that one event only[^inputdispatcher-2943].
 
-This is the fix that the rebuild needs, at the level of windows. The rebuild hit-tests again for each event. InputDispatcher hit-tests one time, when the gesture starts.
+This is the fix that the rebuild needs, at the level of windows. The rebuild hit-tests again for each event. InputDispatcher hit-tests only when a finger goes down, not for each move of the finger.
 
 A slippery window is an exception. If the touched window is slippery, the dispatcher hit-tests again on a move with one pointer. Then the touch can slip out of the window into a different window[^inputdispatcher-2747].
 
@@ -210,7 +210,7 @@ A handler consumes a change, so that its parent knows not to react to it. Consum
 
 ## Mental model
 
-A touch is a gesture, and each layer picks its target one time, when the gesture starts. The kernel reports raw touch events in `/dev/input`. EventHub reads them, and InputReader makes motion events in display coordinates. InputDispatcher picks a window on `ACTION_DOWN`, keeps it in a touch state, and writes the events of the gesture to the input channel of that window. The main thread of the app reads the channel, and gets the moves in batches at the frame. ViewRootImpl gives each event to the root view. The Activity sees the event first, and then the ViewGroup dispatch runs. Each ViewGroup picks a touch target on `ACTION_DOWN` and sends the rest of the gesture to it. If a parent intercepts, the target gets `ACTION_CANCEL`, and the parent gets the rest of the gesture. Compose keeps a hit path for each pointer in the same way.
+A touch is a gesture, and each layer picks its target when a finger goes down, not for each event. The kernel reports raw touch events in `/dev/input`. EventHub reads them, and InputReader makes motion events in display coordinates. InputDispatcher picks a window for each finger that goes down, keeps it in a touch state, and writes the events of the gesture to the input channel of that window. The main thread of the app reads the channel, and gets the moves in batches at the frame. ViewRootImpl gives each event to the root view. The Activity sees the event first, and then the ViewGroup dispatch runs. Each ViewGroup picks a touch target on `ACTION_DOWN` and sends the rest of the gesture to it. If a parent intercepts, the target gets `ACTION_CANCEL`, and the parent gets the rest of the gesture. Compose keeps a hit path for each pointer in the same way.
 
 ```mermaid
 flowchart TD
@@ -405,6 +405,7 @@ adb shell input swipe 540 1200 540 600 300
 [^inputdispatcher-7373]: InputDispatcher.cpp, lines 7373–7402: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7373](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7373)
 [^inputdispatcher-2564]: InputDispatcher.cpp, lines 2564–2568: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2564](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2564)
 [^inputdispatcher-2587]: InputDispatcher.cpp, lines 2587–2596: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2587](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2587)
+[^inputdispatcher-753]: InputDispatcher.cpp, lines 753–761: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#753](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#753)
 [^inputdispatcher-2943]: InputDispatcher.cpp, lines 2943–2952: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2943](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2943)
 [^inputdispatcher-2747]: InputDispatcher.cpp, lines 2747–2756: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2747](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2747)
 [^android-10-gesture-nav]: Android 10 behavior changes, "Gesture Navigation": [https://developer.android.com/about/versions/10/behavior-changes-all#gesture-nav](https://developer.android.com/about/versions/10/behavior-changes-all#gesture-nav)
