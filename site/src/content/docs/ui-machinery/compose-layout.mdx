@@ -206,7 +206,7 @@ At `android-16.0.0_r1`, the compat change `DISABLE_OPT_OUT_EDGE_TO_EDGE` is on f
 
 ## Mental model
 
-Each `Layout` is a node, and its modifiers wrap it from the outside in. Constraints go down: from the parent, through each layout modifier from left to right, to the measure policy of the node. Sizes come back up the same path. A layout modifier gets the constraints of the modifier to its left, so the order of the modifiers changes the result. The measure policy measures each child one time. A second measure of a child throws. If a parent needs the size of a child before the measure, it asks for an intrinsic size. So one layout pass visits each node one time, and the time of the pass grows linearly with the count of nodes.
+Each `Layout` is a node, and its modifiers wrap it from the outside in. Constraints go down: from the parent, through each layout modifier from left to right, to the measure policy of the node. Sizes come back up the same path. A layout modifier gets the constraints of the modifier to its left, so the order of the modifiers changes the result. The measure policy measures each child one time. A second measure of a child throws. If a parent needs the size of a child before the measure, it asks for an intrinsic size. So one layout pass measures each node only one time, and a deeper tree does not double the count of measures at each level.
 
 ```mermaid
 flowchart TD
