@@ -267,7 +267,7 @@ adb logcat -d -s ViewsDemo
 … onLayout …,…-…,…
 ```
 
-The log has at least two `onMeasure()` calls, and each spec is `EXACTLY`. A root view of a `MATCH_PARENT` window gets `EXACTLY` specs[^viewrootimpl-5704]. A `MATCH_PARENT` child of a parent with an `EXACTLY` spec also gets an `EXACTLY` spec[^viewgroup-7191]. `LoggingFrame` is `MATCH_PARENT`, and the log shows that its parent gives it `EXACTLY` specs. The last `onMeasure()` call comes from the second layout pass of prompt 2. The fix clears the stale flag of the `TextView`[^viewrootimpl-5625]. Then the new request of the `TextView` sets `PFLAG_FORCE_LAYOUT` on `LoggingFrame` and on each parent above it[^view-28744]. With this flag, `measure()` calls `onMeasure()` and does not use the measure cache[^view-28821].
+The log has at least two `onMeasure()` calls, and each spec is `EXACTLY`. A root view of a `MATCH_PARENT` window gets `EXACTLY` specs[^viewrootimpl-5704]. A `MATCH_PARENT` child of a parent with an `EXACTLY` spec also gets an `EXACTLY` spec[^viewgroup-7191]. `LoggingFrame` is `MATCH_PARENT`, and the log shows that its parent gives it `EXACTLY` specs. The last `onMeasure()` call comes from the second layout pass of prompt 2. The fix clears the stale flag of the `TextView`[^viewrootimpl-5625]. Then the new request of the `TextView` sets `PFLAG_FORCE_LAYOUT` on `LoggingFrame` and on each parent above it[^view-28744]. The request calls `requestLayout()` on each of these views. Each call clears the measure cache of its view[^view-28730]. So `measure()` calls `onMeasure()` on `LoggingFrame` again[^view-28821].
 
 Print the view tree of the Activity:
 
