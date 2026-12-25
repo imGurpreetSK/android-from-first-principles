@@ -40,7 +40,7 @@ import GoDeeper from '../../../components/GoDeeper.astro';
 
 ## The problem
 
-An app keeps structured data in a SQLite database. On Android, `SQLiteOpenHelper` opens the database file. It reads the schema version of the file with `PRAGMA user_version`. If the version is not the version that the app asks for, the helper calls `onCreate`, `onUpgrade` or `onDowngrade`, and then it writes the new version. It does all of this in one transaction[^openhelper-406][^db-1363].
+An app keeps structured data in a SQLite database. On Android, `SQLiteOpenHelper` opens the database file. It reads the schema version of the file with `PRAGMA user_version`. If the version is not the version that the app asks for, the helper calls `onCreate`, `onUpgrade` or `onDowngrade`, and then it writes the new version. It calls the callback and writes the new version in one transaction[^openhelper-406][^db-1363].
 
 Room is a layer above SQLite. This chapter uses Room 2.8.5[^room-releases]. A DAO query can return a `Flow`. Room builds that `Flow` from the invalidation flow of the tables of the query. When the invalidation flow emits, Room runs the query again[^flowbuilder-31]. Thus the UI gets the new rows with no manual refresh.
 
