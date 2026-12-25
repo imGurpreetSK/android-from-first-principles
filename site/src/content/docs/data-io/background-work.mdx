@@ -294,7 +294,7 @@ adb shell am kill io.github.imgurpreetsk.afp.launchapp.backgroundWork
 adb shell pidof io.github.imgurpreetsk.afp.launchapp.backgroundWork
 ```
 
-`pidof` prints nothing, because the process does not exist. Run the job now, also without its constraints. Replace `JOB_ID` with the number after the slash in the `JOB` line:
+`pidof` prints nothing, because the process does not exist. Run the job now, also if its constraints are not satisfied. Replace `JOB_ID` with the number after the slash in the `JOB` line:
 
 ```sh
 adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler io.github.imgurpreetsk.afp.launchapp.backgroundWork JOB_ID
