@@ -368,9 +368,10 @@ Standby bucket: RESTRICTED
 
 In the restricted bucket, the job gets the dynamic constraints. The job needs no network, so `CONNECTIVITY` is not in the list[^jobstatus-255][^jobstatus-2814].
 
-Reactivate the device[^doze-testing]:
+Put the app back in the active bucket[^android-16-quota-testing], and reactivate the device[^doze-testing]:
 
 ```sh
+adb shell am set-standby-bucket io.github.imgurpreetsk.afp.launchapp.backgroundWork active
 adb shell dumpsys battery reset
 ```
 
@@ -473,3 +474,4 @@ adb shell dumpsys deviceidle disable deep
 [^doze-testing]: Optimize for Doze and App Standby, "Test your app with Doze": [https://developer.android.com/training/monitoring-device-state/doze-standby#testing_doze](https://developer.android.com/training/monitoring-device-state/doze-standby#testing_doze)
 [^deviceidlecontroller-4849]: DeviceIdleController.java, lines 4849–4874: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#4849](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#4849)
 [^deviceidlecontroller-5014]: DeviceIdleController.java, lines 5014–5020: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#5014](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#5014)
+[^android-16-quota-testing]: Android 16 behavior changes, "JobScheduler quota optimizations", Testing: [https://developer.android.com/about/versions/16/behavior-changes-all#job-quota-opt-testing](https://developer.android.com/about/versions/16/behavior-changes-all#job-quota-opt-testing)
