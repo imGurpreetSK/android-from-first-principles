@@ -115,6 +115,14 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the files-and-datastore chapter. Its device prompts run installFilesAndDatastoreRelease.
+        create("filesAndDatastore") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".filesAndDatastore"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
@@ -129,4 +137,7 @@ dependencies {
     "networkingImplementation"("com.squareup.okhttp3:okhttp:5.5.1")
     // The version of the checked stamp of the background-work chapter.
     "backgroundWorkImplementation"("androidx.work:work-runtime:2.12.0")
+    // The version of the checked stamp of the files-and-datastore chapter. datastore-preferences 1.3.0 asks for kotlin-stdlib 2.2.20, so the second line sets 2.4.21, the Kotlin version of samples/.
+    "filesAndDatastoreImplementation"("androidx.datastore:datastore-preferences:1.3.0")
+    "filesAndDatastoreImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
 }
