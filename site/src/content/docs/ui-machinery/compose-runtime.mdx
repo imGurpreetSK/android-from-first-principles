@@ -1,0 +1,286 @@
+---
+title: "Compose runtime: snapshots & recomposition"
+section: UI Machinery
+sidebar:
+  order: 3
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { "androidx.compose.runtime:runtime": "1.13.1", "androidx.compose.ui:ui": "1.13.1" }
+sources:
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/ComposeRuntimeFlags.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/GlobalSnapshotManager.android.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiFrameClock.android.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt
+  - https://developer.android.com/develop/ui/compose/mental-model
+  - https://developer.android.com/develop/ui/compose/state
+  - https://developer.android.com/develop/ui/compose/lifecycle
+  - https://developer.android.com/develop/ui/compose/performance/stability/strongskipping
+rebuild: true
+device: false
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A composable reads state. `mutableStateOf` creates an observable `MutableState`. A change to its `value` schedules recomposition of each composable function that reads `value`[^state-doc]. Thus the runtime must know which composable read which state object.
+
+The runtime must also keep the writes of a composition apart from the rest of the app until the composition ends. Recomposition is optimistic. If a parameter changes before a recomposition ends, Compose can cancel the recomposition and discard its UI tree[^mm-optimistic]. Composable functions can run in any order[^mm-any-order]. Today they cannot run in parallel. The guide says that, in the future, Compose can run them on many threads[^mm-parallel].
+
+The Compose runtime solves both problems with snapshots. A snapshot keeps the values of state objects. In a snapshot, each state object has the value of the start of the snapshot, unless code in the snapshot changes it. While a thread is in the `enter` block of a snapshot, each state object gives the values of that snapshot on that thread[^snapshot-43]. Composition keeps its changes in a mutable snapshot, and applies them to the global state later. A mutable snapshot takes a read observer and a write observer. Composition, layout and draw use the read observer to know when to update[^snapshot-388].
+
+Two snapshots can write the same state object. The [unidirectional data flow chapter](/state-survival/unidirectional-data-flow/) showed a lost update: two writers change one value, and one write disappears. Snapshots can lose a write in the same way, unless the apply of a snapshot checks for a conflict.
+
+## Build it naive
+
+The rebuild is in the module `samples/compose-runtime`, in plain Kotlin. It has no Android types and no Compose libraries. It has three parts: state objects with records, mutable snapshots with observers, and a recomposer.
+
+### State with records
+
+A `NaiveState` does not keep one value. It keeps a list of records. Each record holds a value and the id of the snapshot that wrote it. A read in a snapshot calls the read observer of the snapshot. Then it picks the newest record whose id is not higher than the snapshot id and is not in the invalid set of the snapshot. A write calls the write observer, adds the state to the `modified` set of the snapshot, and writes a record with the id of the snapshot:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="state" />
+
+### Snapshots
+
+`takeMutableSnapshot` gives each snapshot the next id. It also gives the snapshot a copy of the ids of the snapshots that did not apply yet. That copy is the invalid set. Thus a snapshot does not see the records of a snapshot that applies after its start. `registerApplyObserver` adds a function that gets the written states after each apply:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="take" />
+
+`enter` makes the snapshot the current snapshot while its block runs. Each read and each write in the block goes to that snapshot:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="snapshot" />
+
+`apply` removes the id of the snapshot from the open ids. After that, each read outside a snapshot sees the records of the snapshot. Then `apply` gives the written states to each apply observer:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveSnapshot.kt" region="apply" />
+
+Four tests check the snapshots. A write stays in its snapshot until the apply. A snapshot keeps the value of its start when an open snapshot applies. The observers get each read and each write in the snapshot. An apply gives only the written states to the apply observer.
+
+### A recomposer
+
+A scope is the unit that recomposition runs again. `NaiveRecomposer` runs each scope in its own mutable snapshot. The read observer of that snapshot links each state that the block reads to the scope. An apply observer marks each scope that read a changed state. `recompose` runs again only the marked scopes:
+
+<Snippet file="compose-runtime/src/main/kotlin/NaiveRecomposer.kt" region="recomposer" />
+
+Two tests check the recomposer. An apply does not run a scope before `recompose`. `recompose` runs again only the scope that read the changed state.
+
+These six tests show how the rebuild acts. None of them is the breaking test.
+
+## Where it breaks
+
+`apply` does not compare the records of its snapshot with the records that other snapshots applied after its start. Thus two snapshots can write the same state, and both applies succeed:
+
+<Snippet file="compose-runtime/src/test/kotlin/NaiveSnapshotTest.kt" region="breaking" />
+
+1. The test takes snapshot A, then snapshot B. Both snapshots see the value "start". B has the higher id.
+2. A writes "a", and B writes "b". Each write stays in its snapshot.
+3. A applies. The global value is now "a".
+4. B applies. B saw "start", but A changed the state after the start of B. The apply still returns true.
+5. A read outside a snapshot picks the newest record. The record of B has the higher id, so the global value is "b".
+
+The apply of B overwrites the write of A, and no apply reports an error. This is the lost update of the [unidirectional data flow chapter](/state-survival/unidirectional-data-flow/). The test writes two different values. If two snapshots write equivalent values, the real code merges them with no conflict[^state-176].
+
+## The real thing
+
+The code below is from `androidx.compose.runtime` 1.13.1 and `androidx.compose.ui` 1.13.1.
+
+### State objects keep records
+
+`mutableStateOf` takes a value and a `SnapshotMutationPolicy`. The default policy is `structuralEqualityPolicy()`[^state-62]. In `SnapshotMutableStateImpl`, the getter returns the value of the readable record. The setter writes a record only if the policy says that the new value is not equivalent to the current value[^state-141].
+
+`readable` calls the read observer of the current snapshot. Then it searches the records of the state object[^snapshot-2291]. The readable record is the valid record with the highest snapshot id. A record is valid if its id is not higher than the id of the snapshot and is not in the invalid set of the snapshot[^snapshot-2253]. `NaiveState.readable` of the rebuild uses the same rule.
+
+### Mutable snapshots have observers
+
+`Snapshot.takeMutableSnapshot` takes a read observer and a write observer. The read observer gets each state object that code reads in the snapshot. The write observer gets a state object when code creates it, or just before the first write to it in the snapshot[^snapshot-388].
+
+`registerApplyObserver` registers a function that the runtime calls when a snapshot applies to the global state[^snapshot-641]. After an apply, `MutableSnapshot.apply` calls each apply observer with the set of modified state objects[^snapshot-928].
+
+### The apply checks for a conflict
+
+`MutableSnapshot.apply` calls `innerApplyLocked`. If the result is not `Success`, `apply` returns that result, and the snapshot does not apply[^snapshot-893]. `innerApplyLocked` checks each modified state object. It finds two records[^snapshot-1110]:
+
+- The current record: the record that the next snapshot would see.
+- The previous record: the record that this snapshot saw at its start, without its own writes.
+
+If the two records differ, another snapshot applied a write to the state after the start of this snapshot. Then `innerApplyLocked` asks the state object to merge the previous, current and applied records[^snapshot-1127]. If the merge returns null, the apply returns `SnapshotApplyResult.Failure`[^snapshot-1133].
+
+`SnapshotMutableStateImpl.mergeRecords` keeps the current record if the policy says that the current value and the applied value are equivalent. Else it calls `policy.merge`[^state-176]. The default `merge` returns null[^policy-58]. Thus, with a stock policy, two writes of values that are not equivalent conflict, and the second apply fails. `NaiveSnapshot.apply` of the rebuild has no such check, so its breaking test passes.
+
+The three stock policies differ only in `equivalent`. `structuralEqualityPolicy` compares with `==`[^policy-90]. `referentialEqualityPolicy` compares with `===`[^policy-73]. `neverEqualPolicy` never treats two values as equivalent, so two snapshots that change the same state always conflict[^policy-98].
+
+### The Recomposer marks and recomposes
+
+Code outside a snapshot writes to the global snapshot[^snapshot-1323]. The apply observers do not get these writes at once. They get them at the next call to `Snapshot.sendApplyNotifications`, or at the next apply of a mutable snapshot[^snapshot-690]. Then the runtime advances the global snapshot and calls each apply observer with the changed state objects[^snapshot-2193]. On Android, `GlobalSnapshotManager` calls `Snapshot.sendApplyNotifications` after a write to the global snapshot[^gsm-42].
+
+The `Recomposer` registers an apply observer. The observer adds the changed objects to `snapshotInvalidations`. It skips a state object that composition never read[^recomposer-1093]. `runRecomposeAndApplyChanges` waits for work. Then it waits for a frame with `withFrameNanos`[^recomposer-613]. In the frame, it gives the changed objects to each composition with `recordModificationsOf`. Then it recomposes each invalid composition[^recomposer-503][^recomposer-639].
+
+Each recomposition runs in a mutable snapshot. The read observer of the snapshot calls `recordReadOf` of the composition, and the write observer calls `recordWriteOf`[^recomposer-1471][^recomposer-1485]. After the block, the `Recomposer` applies the snapshot. If the apply fails, the `Recomposer` throws "Unsupported concurrent change during composition"[^recomposer-1502].
+
+`recordReadOf` records the state object against the current recompose scope of the composer[^composition-1163]. `recordWriteOf` invalidates each scope that read the written object[^composition-1218]. A recompose scope is a part of the composition that Compose can recompose alone[^scope-83]. It keeps the state objects that it read[^scope-301]. `invalidate()` asks the owner of the scope to recompose it[^scope-241]. `updateScope` stores a block[^scope-249]. The scope calls that block to restart its composition[^scope-195].
+
+The rebuild has the same parts: one mutable snapshot for each run of a scope, a read observer that links states to scopes, and an apply observer that marks scopes. The real `Recomposer` waits for the next frame. `NaiveRecomposer` waits for a call to `recompose`.
+
+<GoDeeper title="how the compiler skips a composable">
+
+The Compose compiler plugin targets the `Composer` interface[^composer-153]. Composition has two phases. First, it calculates and records changes. Then the applier makes the changes. The applier gets all the recorded changes at one time, after all composable functions completed[^composer-165].
+
+For a restartable composable function, the compiler calls `startRestartGroup`. It starts a group that Compose can recompose on demand, with the block that `updateScope` gets after `endRestartGroup`[^composer-355]. The compiler calls `skipToGroupEnd` if it can skip the body, usually because the parameters are equal to the values of the last composition[^composer-428]. `changed` tells if a value is different from the value of the last composition[^composer-604].
+
+A composition creates a `GapComposer` if `ComposeRuntimeFlags.isLinkBufferComposerEnabled` is false[^composition-662]. The flag is false by default[^flags-27]. `GapComposer.changed` compares the new value with the slot value with `!=`[^gap-859]. `changedInstance` compares with `!==`[^gap-869]. `endRestartGroup` returns the scope if the scope did not skip and the composition used it[^gap-2201].
+
+Since Kotlin 2.0.20, strong skipping is on by default[^strong-enable]. Then all restartable composable functions can skip[^strong-skippability]. Compose compares unstable parameters with instance equality (`===`), and stable parameters with `Object.equals()`[^strong-when]. If the inputs of a composable did not change, Compose can skip it[^lifecycle-skipping].
+
+</GoDeeper>
+
+### On Android, recomposition waits for a frame
+
+On Android, the `Recomposer` of a window uses the frame clock of the `AndroidUiDispatcher` of its thread by default[^window-169][^window-323][^dispatcher-133]. The `withFrameNanos` of that clock posts a `Choreographer` frame callback, directly or through the dispatcher[^clock-32]. Thus the `Recomposer` recomposes in a frame of the `Choreographer`, as the [first frame chapter](/launch-path/first-frame/) describes.
+
+<GoDeeper title="how a write reaches the next frame">
+
+`GlobalSnapshotManager` registers a global write observer. After a write to the global state, the observer sends one signal to a channel. It sends no more signals until a coroutine on `AndroidUiDispatcher.Main` receives the signal and calls `Snapshot.sendApplyNotifications`[^gsm-42]. Thus several writes before that coroutine runs give one notification. `sendApplyNotifications` advances the global snapshot if it has changes[^snapshot-699]. The advance calls each apply observer with the changed state objects[^snapshot-2193].
+
+`createLifecycleAwareWindowRecomposer` creates a `Recomposer` with a paused composition frame clock, on `AndroidUiDispatcher.CurrentThread` by default[^window-323]. At `ON_CREATE`, it starts `runRecomposeAndApplyChanges`. At `ON_START`, it resumes the frame clocks. At `ON_STOP`, it pauses the composition frame clock, so `withFrameNanos` calls, for example of animations, wait. At `ON_DESTROY`, it cancels the `Recomposer`[^window-369].
+
+The frame clock of an `AndroidUiDispatcher` gives the callback of `withFrameNanos` to that dispatcher[^dispatcher-133][^clock-32]. Another `AndroidUiFrameClock` gives the callback to the `AndroidUiDispatcher` of the coroutine, if that dispatcher has the same `Choreographer` as the clock. Else it posts a `Choreographer` frame callback[^clock-32]. The dispatcher keeps the frame callbacks in a list, and posts one `Choreographer` frame callback for all of them[^dispatcher-115]. A dispatch of a coroutine adds the coroutine to a queue. If no run of the queue waits or runs, the dispatch posts a `Handler` message. If the `Choreographer` frame callback of the dispatcher does not wait too, the dispatch also posts that frame callback[^dispatcher-135]. The first of the two to run runs the queued coroutines[^dispatcher-56].
+
+</GoDeeper>
+
+## Mental model
+
+Each composition pass runs in a mutable snapshot. Its read observer links each state object that a recompose scope reads to that scope. A write in a snapshot stays in that snapshot until the apply. A write outside a snapshot goes to the global snapshot, and `sendApplyNotifications` gives it to the apply observers. At the apply, the runtime checks each written state object. If another snapshot applied a write to it after the start, the policy must find the values equivalent or merge them, else the apply fails. After an apply, the apply observers get the changed state objects. The `Recomposer` marks the scopes that read them, waits for the next frame, and runs only those scopes again, each pass in a new snapshot.
+
+```mermaid
+flowchart TD
+  pass["Composition pass in a mutable snapshot"] -->|"read observer"| reads["Each scope records the state objects that it reads"]
+  pass -->|"write"| local["The write stays in the snapshot"]
+  local --> apply{"Apply: did another snapshot apply a write to the state after the start?"}
+  apply -->|"no"| global["The records of the snapshot become global"]
+  apply -->|"yes"| policy{"Policy: equivalent values, or a merge result?"}
+  policy -->|"yes"| global
+  policy -->|"no: merge returns null"| fail["SnapshotApplyResult.Failure"]
+  global --> observers["Apply observers get the changed state objects"]
+  globalWrite["Write outside a snapshot"] -->|"sendApplyNotifications"| observers
+  observers --> marked["Recomposer marks each scope that read a changed state object"]
+  marked -->|"withFrameNanos: next Choreographer frame"| pass
+```
+
+## Try it
+
+### 1. Check for a conflict
+
+Change `NaiveSnapshot.apply` as `innerApplyLocked` does:
+
+1. In `NaiveState`, add a function `changedSince(snapshot: NaiveSnapshot): Boolean`. Make it return true if `readable(Int.MAX_VALUE, openIds)` is not the same record as `readable(snapshot.id, snapshot.invalid + snapshot.id)`. Compare the two records with `!==`. The first record is the current global record. The second record is the record at the start of the snapshot.
+2. At the start of `apply`, return false if `changedSince(this)` is true for a state in `modified`.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :compose-runtime:test
+```
+
+The breaking test fails, because the second apply now returns false, as the real apply returns `SnapshotApplyResult.Failure`[^snapshot-1133]. The other six tests pass, because in them no other snapshot applies a write to a state after the start of the snapshot that applies. The Gradle output includes these lines:
+
+```
+NaiveSnapshotTest > naiveSnapshot_losesUpdate_whenTwoSnapshotsApply() FAILED
+    org.opentest4j.AssertionFailedError at NaiveSnapshotTest.kt:68
+
+7 tests completed, 1 failed
+```
+
+### 2. Merge equal values
+
+Keep the change of prompt 1. Then add the first rule of `mergeRecords`: if the current value and the applied value are equivalent, the apply has no conflict.
+
+1. In `changedSince`, also compare the values. Return true only if the two records differ and the value of the current global record is not equal (`!=`) to `readable(snapshot.id, snapshot.invalid).value`, the value that the snapshot wrote.
+2. At the end of `NaiveSnapshotTest`, after the breaking test, add a test `apply_succeeds_whenTwoSnapshotsWriteEqualValues`. In it, take snapshot A, then snapshot B, and write "same" in each snapshot. Assert that both applies return true and that the global value is "same".
+
+Run the tests of the rebuild again. The new test passes. The breaking test still fails, because "a" and "b" are not equal. The Gradle output includes these lines:
+
+```
+NaiveSnapshotTest > naiveSnapshot_losesUpdate_whenTwoSnapshotsApply() FAILED
+    org.opentest4j.AssertionFailedError at NaiveSnapshotTest.kt:68
+
+8 tests completed, 1 failed
+```
+
+Without step 1, the new test also fails. `SnapshotMutableStateImpl.mergeRecords` makes the same choice with `policy.equivalent`[^state-176]. With `neverEqualPolicy`, two writes of the same value conflict[^policy-98].
+
+[^state-doc]: State and Jetpack Compose, "State in composables": [https://developer.android.com/develop/ui/compose/state#state-in-composables](https://developer.android.com/develop/ui/compose/state#state-in-composables)
+[^mm-optimistic]: Thinking in Compose, "Recomposition is optimistic": [https://developer.android.com/develop/ui/compose/mental-model#optimistic](https://developer.android.com/develop/ui/compose/mental-model#optimistic)
+[^mm-any-order]: Thinking in Compose, "Composable functions can execute in any order": [https://developer.android.com/develop/ui/compose/mental-model#any-order](https://developer.android.com/develop/ui/compose/mental-model#any-order)
+[^mm-parallel]: Thinking in Compose, "Composable functions could run in parallel": [https://developer.android.com/develop/ui/compose/mental-model#parallel](https://developer.android.com/develop/ui/compose/mental-model#parallel)
+[^snapshot-43]: Snapshot.kt, lines 43–51: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#43](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#43)
+[^snapshot-388]: Snapshot.kt, lines 388–420: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#388](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#388)
+[^state-176]: SnapshotState.kt, lines 176–179: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#176](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#176)
+[^state-62]: SnapshotState.kt, lines 62–65: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#62](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#62)
+[^state-141]: SnapshotState.kt, lines 141–146: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#141](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotState.kt#141)
+[^snapshot-2291]: Snapshot.kt, lines 2291–2294: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#2291](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#2291)
+[^snapshot-2253]: Snapshot.kt, lines 2253–2285: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#2253](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#2253)
+[^snapshot-641]: Snapshot.kt, lines 635–647: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#635](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#635)
+[^snapshot-928]: Snapshot.kt, lines 928–933: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#928](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#928)
+[^snapshot-893]: Snapshot.kt, lines 893–900: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#893](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#893)
+[^snapshot-1110]: Snapshot.kt, lines 1082–1117: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1082](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1082)
+[^snapshot-1127]: Snapshot.kt, lines 1127–1131: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1127](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1127)
+[^snapshot-1133]: Snapshot.kt, line 1133: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1133](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1133)
+[^policy-58]: SnapshotMutationPolicy.kt, line 58: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#58](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#58)
+[^policy-90]: SnapshotMutationPolicy.kt, line 90: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#90](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#90)
+[^policy-73]: SnapshotMutationPolicy.kt, line 73: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#73](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#73)
+[^policy-98]: SnapshotMutationPolicy.kt, lines 98–107: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#98](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/SnapshotMutationPolicy.kt#98)
+[^recomposer-1093]: Recomposer.kt, lines 1093–1103: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1093](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1093)
+[^recomposer-613]: Recomposer.kt, lines 613–625: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#613](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#613)
+[^recomposer-503]: Recomposer.kt, lines 503–517: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#503](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#503)
+[^recomposer-639]: Recomposer.kt, lines 639–655: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#639](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#639)
+[^recomposer-1471]: Recomposer.kt, lines 1471–1483: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1471](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1471)
+[^recomposer-1485]: Recomposer.kt, lines 1485–1499: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1485](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1485)
+[^recomposer-1502]: Recomposer.kt, lines 1502–1510: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1502](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Recomposer.kt#1502)
+[^composition-1163]: Composition.kt, lines 1163–1175: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt#1163](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt#1163)
+[^composition-1218]: Composition.kt, lines 1204–1225: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt#1204](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt#1204)
+[^scope-83]: RecomposeScopeImpl.kt, lines 83–86: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#83](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#83)
+[^scope-301]: RecomposeScopeImpl.kt, lines 296–307: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#296](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#296)
+[^scope-241]: RecomposeScopeImpl.kt, lines 236–243: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#236](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#236)
+[^scope-195]: RecomposeScopeImpl.kt, lines 195–206: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#195](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#195)
+[^scope-249]: RecomposeScopeImpl.kt, lines 249–251: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#249](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/RecomposeScopeImpl.kt#249)
+[^composer-153]: Composer.kt, lines 152–158: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#152](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#152)
+[^composer-165]: Composer.kt, lines 165–168: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#165](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#165)
+[^composer-355]: Composer.kt, lines 355–362: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#355](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#355)
+[^composer-428]: Composer.kt, lines 428–432: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#428](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#428)
+[^composer-604]: Composer.kt, lines 604–611: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#604](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composer.kt#604)
+[^composition-662]: Composition.kt, lines 662–675: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt#662](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/Composition.kt#662)
+[^flags-27]: ComposeRuntimeFlags.kt, line 27: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/ComposeRuntimeFlags.kt#27](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/ComposeRuntimeFlags.kt#27)
+[^gap-859]: GapComposer.kt, lines 859–866: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt#859](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt#859)
+[^gap-869]: GapComposer.kt, lines 869–876: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt#869](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt#869)
+[^gap-2201]: GapComposer.kt, line 2201: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt#2201](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/GapComposer.kt#2201)
+[^strong-enable]: Strong skipping mode, "Enable strong skipping mode": [https://developer.android.com/develop/ui/compose/performance/stability/strongskipping#enable-strong](https://developer.android.com/develop/ui/compose/performance/stability/strongskipping#enable-strong)
+[^strong-skippability]: Strong skipping mode, "Composable skippability": [https://developer.android.com/develop/ui/compose/performance/stability/strongskipping#composable-skippability](https://developer.android.com/develop/ui/compose/performance/stability/strongskipping#composable-skippability)
+[^strong-when]: Strong skipping mode, "When to skip": [https://developer.android.com/develop/ui/compose/performance/stability/strongskipping#when-skip](https://developer.android.com/develop/ui/compose/performance/stability/strongskipping#when-skip)
+[^lifecycle-skipping]: Lifecycle of composables, "Skipping if the inputs haven't changed": [https://developer.android.com/develop/ui/compose/lifecycle#skipping](https://developer.android.com/develop/ui/compose/lifecycle#skipping)
+[^clock-32]: AndroidUiFrameClock.android.kt, lines 32–54: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiFrameClock.android.kt#32](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiFrameClock.android.kt#32)
+[^gsm-42]: GlobalSnapshotManager.android.kt, lines 42–56: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/GlobalSnapshotManager.android.kt#42](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/GlobalSnapshotManager.android.kt#42)
+[^snapshot-699]: Snapshot.kt, lines 699–702: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#699](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#699)
+[^snapshot-1323]: Snapshot.kt, line 1323: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1323](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#1323)
+[^snapshot-690]: Snapshot.kt, lines 690–697: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#690](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#690)
+[^snapshot-2193]: Snapshot.kt, lines 2193–2200: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#2193](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/snapshots/Snapshot.kt#2193)
+[^window-169]: WindowRecomposer.android.kt, lines 169–170: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt#169](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt#169)
+[^window-323]: WindowRecomposer.android.kt, lines 323–343: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt#323](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt#323)
+[^window-369]: WindowRecomposer.android.kt, lines 369–406: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt#369](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/WindowRecomposer.android.kt#369)
+[^dispatcher-133]: AndroidUiDispatcher.android.kt, line 133: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#133](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#133)
+[^dispatcher-115]: AndroidUiDispatcher.android.kt, lines 115–122: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#115](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#115)
+[^dispatcher-135]: AndroidUiDispatcher.android.kt, lines 135–146: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#135](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#135)
+[^dispatcher-56]: AndroidUiDispatcher.android.kt, lines 56–73: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#56](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidUiDispatcher.android.kt#56)

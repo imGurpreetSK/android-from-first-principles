@@ -1,0 +1,325 @@
+---
+title: "Compose layout & modifiers"
+section: UI Machinery
+sidebar:
+  order: 4
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { "androidx.compose.ui:ui": "1.13.1", "androidx.compose.ui:ui-unit": "1.13.1", "androidx.compose.foundation:foundation-layout": "1.13.1" }
+sources:
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/ModifierNodeElement.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeCoordinator.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutModifierNodeCoordinator.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/InnerNodeCoordinator.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNodeLayoutDelegate.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Measurable.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Placeable.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/LayoutModifier.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutModifierNode.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnMeasurePolicy.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/ParentDataModifierNode.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Row.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnImpl.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Intrinsic.kt
+  - https://developer.android.com/develop/ui/compose/phases
+  - https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers
+  - https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements
+  - https://developer.android.com/about/versions/15/behavior-changes-15
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java
+  - https://developer.android.com/about/versions/16/behavior-changes-16
+rebuild: true
+device: false
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A Compose screen is a tree of layout nodes. In the composition phase, Compose runs the composable functions and makes this tree. In the examples of the Compose docs, each composable function maps to one layout node[^phases-composition]. Then the layout phase gives each node a size and a position. Each node does three steps: it measures its children, it decides its own size, and it places its children[^phases-layout].
+
+Modifiers change these steps. Each modifier node wraps the rest of the modifier chain and the layout node. So a modifier can change the size requirements and the placement of the node that it wraps[^constraints-modifiers-ui]. A parent gives each child constraints: a minimum and a maximum for the width and the height. The constraints go down the tree and down each modifier chain, and the sizes come back up[^constraints-passed]. Thus the order of the modifiers decides which constraints each modifier gets.
+
+Two rules keep the layout phase fast:
+
+- In a layout pass, Compose visits each node only one time. So the time of the pass grows linearly with the count of nodes. If a pass visited each node more than one time, the time would grow exponentially[^phases-layout].
+- A parent measures each child only one time. A second measure of a child throws a runtime exception[^intrinsic-doc].
+
+This chapter builds a small layout system without the second rule. Then it shows where the system breaks, and how Compose keeps the rule.
+
+## Build it naive
+
+The rebuild is a layout system in plain Kotlin, in the module `samples/compose-layout`. It has no composition, no placement and no drawing. It only measures.
+
+`Constraints` holds a minimum and a maximum for the width and for the height. A maximum of `Infinity` sets no limit:
+
+<Snippet file="compose-layout/src/main/kotlin/Constraints.kt" region="constraints" />
+
+The real `Constraints` is a value class that packs the four values into one `Long`[^constraints-58]. It also uses `Int.MAX_VALUE` as `Infinity`[^constraints-220]. `offset` and `constrain` of the rebuild do the same steps as the real functions[^constraints-511][^constraints-548].
+
+A `Measurable` is a thing that a parent can measure. Its `measure` function gets constraints and returns a `Placeable`, the measured size. A `MeasurePolicy` measures the children of a node and returns the size of the node. A `LayoutModifier` gets the measurable that it wraps and the constraints:
+
+<Snippet file="compose-layout/src/main/kotlin/NaiveLayout.kt" region="types" />
+
+The real `Measurable` declares one function, `measure`. It gets constraints and returns a `Placeable`[^measurable-25]. The real `MeasurePolicy` gets the child measurables and the constraints, and returns a `MeasureResult`. The `MeasureResult` holds the size of the layout and a block that places the children[^measurepolicy-58]. The rebuild returns only the size.
+
+`Node` is one layout node. It folds its modifier list from the last modifier to the first. The fold starts with an inner measurable that runs the measure policy on the children. Each modifier wraps the measurable that the fold made before it. So the first modifier of the list becomes the outer measurable, and it gets the constraints from the parent. Each call of `measure` adds 1 to `measureCount`:
+
+<Snippet file="compose-layout/src/main/kotlin/NaiveLayout.kt" region="node" />
+
+Two layout modifiers change the constraints. `padding(all)` makes the constraints smaller by the padding on each side. It measures the wrapped measurable one time, and adds the padding to the size. The real padding modifier does the same steps[^padding-451]. `size(width, height)` measures the wrapped measurable with fixed constraints at the target size. `constrain` keeps the target size inside the constraints that `size` gets. The real size modifier does the same, unless `enforceIncoming` is false[^size-846]:
+
+<Snippet file="compose-layout/src/main/kotlin/Modifiers.kt" region="padding" />
+
+<Snippet file="compose-layout/src/main/kotlin/Modifiers.kt" region="size" />
+
+The order of the two modifiers changes the result. In each test, the parent gives a maximum of 200 x 200, and the leaf wants 100 x 100:
+
+<Snippet file="compose-layout/src/test/kotlin/NaiveLayoutTest.kt" region="order" />
+
+- `padding(10)` before `size(50, 50)`: `padding` gets the constraints of the parent and gives a maximum of 180 x 180 to `size`. `size` gives exactly 50 x 50 to the leaf. `padding` adds 10 on each side, so the result is 70 x 70.
+- `size(50, 50)` before `padding(10)`: `size` gets the constraints of the parent and gives exactly 50 x 50 to `padding`. `padding` takes 10 from each side and gives exactly 30 x 30 to the leaf. The result is 50 x 50.
+
+The last part of the rebuild is a column that makes each child as wide as the widest child. To find the widest width, the column measures each child with loose constraints: the minimum width and the minimum height are 0. Then it measures each child again. This time, the minimum width and the maximum width are the widest width. The column is as wide as the widest child and as tall as all children together:
+
+<Snippet file="compose-layout/src/main/kotlin/EqualWidthColumn.kt" region="twoMeasures" />
+
+With two children of 30 x 10 and 50 x 20, the column is 50 x 30. Nothing in the rebuild stops the second measure.
+
+## Where it breaks
+
+The breaking test puts ten columns in a stack over one leaf. It measures the root one time:
+
+<Snippet file="compose-layout/src/test/kotlin/EqualWidthColumnTest.kt" region="flaw" />
+
+The root gets 1 measure. Each column measures its child two times. Each of these measures makes the child column measure its own child two times. So each level doubles the count. The leaf gets 2<sup>10</sup> = 1024 measures. The test passes, so the flaw occurs.
+
+One level more doubles the count again: N levels give 2<sup>N</sup> measures of the leaf. The Compose docs name this cost: if a pass visits each node more than one time, the time grows exponentially[^phases-layout].
+
+Compose does not allow this flaw. The docs of `Measurable` say: "A [Measurable] can only be measured once inside a layout pass"[^measurable-25]. "The real thing" shows the check that enforces this rule.
+
+<GoDeeper title="MultiMeasureLayout, the exception">
+
+`MultiMeasureLayout` is a deprecated composable. Its deprecation message says that the API "is unsafe for UI performance at scale" and that wrong use "will lead to exponential performance issues"[^layout-234]. It sets `canMultiMeasure` to true on its node[^layout-252]. In `remeasure`, a node sets its own `canMultiMeasure` to true if the `canMultiMeasure` of its parent is true[^measurepassdelegate-498]. The measure-twice check allows a second measure only if `canMultiMeasure` is true[^measurepassdelegate-533].
+
+</GoDeeper>
+
+## The real thing
+
+### A Layout emits one node
+
+`Layout` is the base composable of each layout. It emits one `ComposeUiNode` with `ReusableComposeNode`, and sets the measure policy and the modifier of that node[^layout-77]. `LayoutNode` implements `ComposeUiNode`. It is "an element in the layout hierarchy"[^layoutnode-72]. A `LayoutNode` holds its measure policy[^layoutnode-695] and a `NodeChain` of its modifiers. The outer coordinator of the node comes from that chain[^layoutnode-863]. If the node is attached, the modifier setter calls `applyModifier`, and `applyModifier` calls `nodes.updateFrom`[^layoutnode-932].
+
+### A modifier is an ordered chain of elements
+
+`then` joins two modifiers into a `CombinedModifier`[^modifier-108]. A `CombinedModifier` holds an `outer` modifier that wraps an `inner` modifier[^modifier-388]. The docs of `Modifier` say that an element to the left of another element affects all of the elements after it[^modifier-77].
+
+A `ModifierNodeElement` is a modifier element that makes a `Modifier.Node`. The element holds little more than the information to create and update its node. The first time that a layout gets the element, `create` makes the node. If the inputs change, `update` brings the node that exists up to date. Each element must implement `equals` and `hashCode`[^modifiernodeelement-30]. `updateFrom` uses `equals` to find the nodes that need no update.
+
+<GoDeeper title="How NodeChain updates the chain on recomposition">
+
+`updateFrom` compares the old element list with the new element list. For each pair of elements, it picks one action[^nodechain-761]:
+
+- If the two elements are equal, the chain keeps the node and does not update it.
+- If the two elements have the same class, the chain keeps the node and calls `update`.
+- Otherwise, the chain replaces the node.
+
+If the two lists have the same size, the chain compares them index by index. At the first pair that needs a replace, it stops and diffs the rest of the lists[^nodechain-142]. In most other cases, it diffs the whole lists[^nodechain-214]. The diff is a modified Myers diff. It does the minimum count of inserts and removes, and it does not move nodes[^nodechain-530]. So a chain with the same element classes in the same order keeps all of its nodes.
+
+</GoDeeper>
+
+### Coordinators wrap the measure
+
+`syncCoordinators` walks the nodes from the inner end of the chain to the outer end. It starts at the inner coordinator. It gives each layout modifier node its own `LayoutModifierNodeCoordinator`, and links it outside the coordinator before it. The last coordinator becomes the outer coordinator[^nodechain-248]. Each coordinator has a `wrapped` coordinator inside it and a `wrappedBy` coordinator outside it[^nodecoordinator-82].
+
+This chain of coordinators does the work of the fold of the rebuild:
+
+- A `LayoutModifierNodeCoordinator` calls the `measure` function of its node, with the wrapped coordinator as the `Measurable`[^layoutmodifiernodecoordinator-147]. So each layout modifier gets the constraints from the modifier to its left, and gives its own constraints to the modifier to its right.
+- The `InnerNodeCoordinator` runs the `MeasurePolicy` of the `LayoutNode` on the child measurables[^innernodecoordinator-114].
+
+A layout modifier node implements `LayoutModifierNode`. Its `measure` function gets one measurable, the wrapped one, and the constraints[^layoutmodifiernode-50]. `Modifier.layout` makes a layout modifier from a lambda with the same two parameters[^layoutmodifier-252].
+
+### padding and size
+
+The padding modifier offsets the constraints by the padding, measures the wrapped measurable one time, and adds the padding to the size, inside the constraints. Then it places the child at the start padding and the top padding[^padding-451]. `Modifier.padding(all)` sets `rtlAware` to true[^padding-117]. If `rtlAware` is true, the node places the child with `placeRelative`. Otherwise, it uses `place`[^padding-451]. `placeRelative` mirrors the x position if the layout direction is right-to-left[^placeable-217]. The rebuild has no placement, so it does not show this offset.
+
+The size modifier makes target constraints from the size[^size-808]. If `enforceIncoming` is true, it keeps the target constraints inside the constraints that it gets[^size-846]. `Modifier.size` sets `enforceIncoming` to true[^size-145]. `Modifier.requiredSize` sets it to false, so the target size replaces the constraints that the modifier gets[^size-353][^size-846]. Thus a chain of two `size` modifiers does not work: the first one sets exact bounds, and the second one must stay inside them[^constraints-size-modifier].
+
+### One measure for each child
+
+Before the `InnerNodeCoordinator` runs the measure policy, it marks each child of the node as not measured[^innernodecoordinator-114]. When a parent measures a child, `trackMeasurementByParent` checks this mark. If the parent already measured the child in this pass, the check fails with `MeasuredTwiceErrorMessage`. Otherwise, the child records where the parent measured it: in the measure block or in the layout block of the parent. If the parent is in another state, the call throws `IllegalStateException`[^measurepassdelegate-533]. So a parent can measure a child only from its measure block or its layout block, and only one time in each pass.
+
+The text of the error tells the developer what to do in place of a second measure: "please use methods like minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsicHeight()/maxIntrinsicHeight()"[^layoutnodelayoutdelegate-401].
+
+An intrinsic query asks a child for its size before the measure. It does not measure the child two times. The parent uses the answer to calculate the constraints for the measure[^intrinsic-doc]. `Measurable` extends `IntrinsicMeasurable`[^measurable-25]. `Modifier.width(IntrinsicSize.Min)` asks the content for its `minIntrinsicWidth`, and makes fixed-width constraints from the answer[^intrinsic-174]. Then it measures the content one time with these constraints[^intrinsic-283]. To fix the column of the rebuild, ask each child for its intrinsic width, and then measure each child one time at the widest width.
+
+`Row` and `Column` also measure each child one time. First they measure the children without weight[^rowcolumnmeasurepolicy-104]. Then they split the rest of the space by weight. The second loop measures only the children that have no `Placeable` yet, so each child gets one measure[^rowcolumnmeasurepolicy-176].
+
+<GoDeeper title="Modifier.weight and parent data">
+
+A layout modifier changes the measure of its node. A parent data modifier gives data to the parent layout. `ParentDataModifierNode` is a modifier node that gives this data. The parent layout reads it as `parentData` during measurement and placement[^parentdatamodifiernode-24].
+
+In a `Row`, `Modifier.weight` adds a `LayoutWeightElement` to the chain[^row-383]. The element creates a `LayoutWeightNode`. That node is a `ParentDataModifierNode`, and it writes the weight and `fill` into `RowColumnParentData`[^rowcolumnimpl-454][^rowcolumnimpl-485]. The measure policy of `Row` reads the weight of each child in its first loop. A child with no weight gets its measure in that loop[^rowcolumnmeasurepolicy-104]. A child with weight gets its measure in the second loop[^rowcolumnmeasurepolicy-176].
+
+</GoDeeper>
+
+### Only the nodes that need it
+
+Compose does not lay out the whole tree again if it does not have to[^phases-3-phases]. If a node needs a new measure, `requestRemeasure` marks the node. If the node is placed and its parent does not already need a measure, it also adds the node to `relayoutNodes`, a set that keeps its nodes in order of depth[^measureandlayoutdelegate-47][^measureandlayoutdelegate-200]. The next `measureAndLayout` pass takes the nodes from that set[^measureandlayoutdelegate-398].
+
+### The View at the root
+
+Compose UI runs inside a View. `AndroidComposeView` is a `ViewGroup`[^androidcomposeview-291]. Its `root` is a `LayoutNode`[^androidcomposeview-701]. The [first-frame chapter](/launch-path/first-frame/) shows how `ViewRootImpl` measures, lays out and draws this View. In `onMeasure`, the View changes each `MeasureSpec` to a minimum and a maximum:
+
+- `EXACTLY` gives the same minimum and maximum.
+- `AT_MOST` gives 0 and the size.
+- `UNSPECIFIED` gives 0 and `Constraints.Infinity`[^androidcomposeview-2247].
+
+It makes the root constraints from these values with `Constraints.fitPrioritizingHeight`, and gives them to the root[^androidcomposeview-2197]. `onLayout` and `dispatchDraw` run `measureAndLayout`[^androidcomposeview-2258][^androidcomposeview-2447].
+
+Since Android 15, apps that target Android 15 (API level 35) are edge-to-edge by default on devices that run Android 15. If such an app is not already edge-to-edge, it must handle the insets[^android-15-edge-to-edge]. On Android 15, such an app can opt out if its theme sets `windowOptOutEdgeToEdgeEnforcement` to true[^android-16-edge-to-edge].
+
+Since Android 16, apps that target Android 16 (API level 36) cannot opt out of edge-to-edge on devices that run Android 16. On these devices, `windowOptOutEdgeToEdgeEnforcement` has no effect for these apps[^android-16-edge-to-edge].
+
+<GoDeeper title="Edge-to-edge in PhoneWindow">
+
+At `android-15.0.0_r1`, the compat change `ENFORCE_EDGE_TO_EDGE` is on for apps that target API level 35 or higher[^phonewindow-15-178]. `isEdgeToEdgeEnforced` returns true if the theme does not set `windowOptOutEdgeToEdgeEnforcement`, and `Flags.enforceEdgeToEdge()` and the compat change are on[^phonewindow-15-450].
+
+At `android-16.0.0_r1`, the compat change `DISABLE_OPT_OUT_EDGE_TO_EDGE` is on for apps that target API level 36 or higher[^phonewindow-16-186]. If `Flags.disableOptOutEdgeToEdge()` and this compat change are on, `isOptOutEdgeToEdgeEnabled` returns false[^phonewindow-16-477]. Then `isOptingOutEdgeToEdgeEnforcement` returns false, and the theme attribute has no effect[^phonewindow-16-495].
+
+</GoDeeper>
+
+## Mental model
+
+Each `Layout` is a node, and its modifiers wrap it from the outside in. Constraints go down: from the parent, through each layout modifier from left to right, to the measure policy of the node. Sizes come back up the same path. A layout modifier gets the constraints of the modifier to its left, so the order of the modifiers changes the result. The measure policy measures each child one time. A second measure of a child throws. If a parent needs the size of a child before the measure, it asks for an intrinsic size. So one layout pass measures each node only one time, and a deeper tree does not double the count of measures at each level.
+
+```mermaid
+flowchart TD
+  parent["Parent measure policy"] -->|"constraints"| pad["padding: offset the constraints"]
+  pad -->|"smaller constraints"| size["size: keep the target size inside the constraints"]
+  size -->|"exact constraints"| policy["Measure policy of the node"]
+  policy -->|"constraints, one measure for each child"| child["Child node"]
+  child -->|"size"| policy
+  policy -->|"size"| size
+  size -->|"size"| pad
+  pad -->|"size + padding"| parent
+```
+
+## Try it
+
+### 1. Measure each child one time
+
+Change `equalWidthColumn` so that it measures each child only one time. Keep the measure with loose constraints, keep the `Placeable` of each child, and calculate the width and the height of the column from these placeables. Remove the second measure. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :compose-layout:test
+```
+
+The breaking test fails, because the leaf now gets one measure. The other tests pass. The column test still gives 50 x 30, because the loose measure alone gives the width 50 and the height 10 + 20. The Gradle output includes these lines:
+
+```
+EqualWidthColumnTest > naiveLayout_measuresLeaf1024Times_whenTenColumnsMeasureTwice() FAILED
+    org.opentest4j.AssertionFailedError at EqualWidthColumnTest.kt:22
+
+10 tests completed, 1 failed
+```
+
+The column now gives each child its own width, not the widest width. To get one measure and the widest width, ask each child for its intrinsic width before the measure, as "The real thing" shows.
+
+### 2. Add ten more levels
+
+Undo the change of prompt 1. In the breaking test, change `repeat(10)` to `repeat(20)`, and change the expected count of the leaf from `1024` to `1048576`, which is 2<sup>20</sup>. Run the tests again:
+
+```sh
+samples/gradlew -p samples :compose-layout:test
+```
+
+All tests pass. Ten more levels make the count of leaf measures 1,024 times larger. The Gradle output includes this line:
+
+```
+BUILD SUCCESSFUL in …
+```
+
+[^phases-composition]: Compose phases, "Composition": [https://developer.android.com/develop/ui/compose/phases#composition](https://developer.android.com/develop/ui/compose/phases#composition)
+[^phases-layout]: Compose phases, "Layout": [https://developer.android.com/develop/ui/compose/phases#layout](https://developer.android.com/develop/ui/compose/phases#layout)
+[^constraints-modifiers-ui]: Constraints and modifier order, "Modifiers in the UI tree": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#modifiers-ui)
+[^constraints-passed]: Constraints and modifier order, "How constraints are passed from parent to child": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#constraints-passed](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#constraints-passed)
+[^intrinsic-doc]: Intrinsic measurements in Compose layouts: [https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements](https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements)
+[^constraints-58]: Constraints.kt, line 58: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#58](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#58)
+[^constraints-220]: Constraints.kt, line 220: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#220](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#220)
+[^constraints-511]: Constraints.kt, lines 511–522: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#511](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#511)
+[^constraints-548]: Constraints.kt, lines 548–562: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#548](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui-unit/src/commonMain/kotlin/androidx/compose/ui/unit/Constraints.kt#548)
+[^measurable-25]: Measurable.kt, lines 25–31: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Measurable.kt#25](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Measurable.kt#25)
+[^measurepolicy-58]: MeasurePolicy.kt, lines 58–91: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt#58](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/MeasurePolicy.kt#58)
+[^padding-451]: Padding.kt, lines 451–470: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#451](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#451)
+[^size-846]: Size.kt, lines 846–888: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#846](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#846)
+[^layout-234]: Layout.kt, lines 234–238: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#234](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#234)
+[^layout-252]: Layout.kt, line 252: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#252](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#252)
+[^measurepassdelegate-498]: MeasurePassDelegate.kt, lines 498–500: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#498](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#498)
+[^measurepassdelegate-533]: MeasurePassDelegate.kt, lines 533–556: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#533](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasurePassDelegate.kt#533)
+[^layout-77]: Layout.kt, lines 77–96: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#77](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Layout.kt#77)
+[^layoutnode-72]: LayoutNode.kt, lines 72–91: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#72](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#72)
+[^layoutnode-695]: LayoutNode.kt, lines 695–696: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#695](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#695)
+[^layoutnode-863]: LayoutNode.kt, lines 863–869: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#863](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#863)
+[^layoutnode-932]: LayoutNode.kt, lines 932–953: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#932](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNode.kt#932)
+[^modifier-108]: Modifier.kt, lines 108–114: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt#108](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt#108)
+[^modifier-388]: Modifier.kt, lines 388–392: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt#388](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt#388)
+[^modifier-77]: Modifier.kt, lines 77–97: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt#77](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Modifier.kt#77)
+[^modifiernodeelement-30]: ModifierNodeElement.kt, lines 30–104: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/ModifierNodeElement.kt#30](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/ModifierNodeElement.kt#30)
+[^nodechain-761]: NodeChain.kt, lines 761–775: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#761](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#761)
+[^nodechain-142]: NodeChain.kt, lines 142–186: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#142](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#142)
+[^nodechain-214]: NodeChain.kt, lines 214–217: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#214](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#214)
+[^nodechain-530]: NodeChain.kt, lines 530–551: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#530](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#530)
+[^nodechain-248]: NodeChain.kt, lines 248–276: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#248](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeChain.kt#248)
+[^nodecoordinator-82]: NodeCoordinator.kt, lines 82–83: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeCoordinator.kt#82](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/NodeCoordinator.kt#82)
+[^layoutmodifiernodecoordinator-147]: LayoutModifierNodeCoordinator.kt, lines 147–195: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutModifierNodeCoordinator.kt#147](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutModifierNodeCoordinator.kt#147)
+[^innernodecoordinator-114]: InnerNodeCoordinator.kt, lines 114–134: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/InnerNodeCoordinator.kt#114](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/InnerNodeCoordinator.kt#114)
+[^layoutmodifiernode-50]: LayoutModifierNode.kt, lines 50–66: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutModifierNode.kt#50](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutModifierNode.kt#50)
+[^layoutmodifier-252]: LayoutModifier.kt, lines 252–254: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/LayoutModifier.kt#252](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/LayoutModifier.kt#252)
+[^padding-117]: Padding.kt, lines 117–129: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#117](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Padding.kt#117)
+[^placeable-217]: Placeable.kt, lines 217–232: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Placeable.kt#217](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/Placeable.kt#217)
+[^size-808]: Size.kt, lines 808–844: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#808](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#808)
+[^size-145]: Size.kt, lines 145–153: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#145](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#145)
+[^size-353]: Size.kt, lines 353–361: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#353](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#353)
+[^layoutnodelayoutdelegate-401]: LayoutNodeLayoutDelegate.kt, lines 401–405: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNodeLayoutDelegate.kt#401](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/LayoutNodeLayoutDelegate.kt#401)
+[^intrinsic-174]: Intrinsic.kt, lines 174–193: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Intrinsic.kt#174](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Intrinsic.kt#174)
+[^intrinsic-283]: Intrinsic.kt, lines 283–294: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Intrinsic.kt#283](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Intrinsic.kt#283)
+[^rowcolumnmeasurepolicy-104]: RowColumnMeasurePolicy.kt, lines 104–126: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnMeasurePolicy.kt#104](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnMeasurePolicy.kt#104)
+[^rowcolumnmeasurepolicy-176]: RowColumnMeasurePolicy.kt, lines 176–208: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnMeasurePolicy.kt#176](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnMeasurePolicy.kt#176)
+[^parentdatamodifiernode-24]: ParentDataModifierNode.kt, lines 24–37: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/ParentDataModifierNode.kt#24](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/ParentDataModifierNode.kt#24)
+[^row-383]: Row.kt, lines 383–392: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Row.kt#383](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Row.kt#383)
+[^rowcolumnimpl-454]: RowColumnImpl.kt, lines 454–463: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnImpl.kt#454](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnImpl.kt#454)
+[^rowcolumnimpl-485]: RowColumnImpl.kt, lines 485–491: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnImpl.kt#485](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/RowColumnImpl.kt#485)
+[^measureandlayoutdelegate-47]: MeasureAndLayoutDelegate.kt, lines 47–48: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt#47](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt#47)
+[^measureandlayoutdelegate-200]: MeasureAndLayoutDelegate.kt, lines 200–239: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt#200](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt#200)
+[^measureandlayoutdelegate-398]: MeasureAndLayoutDelegate.kt, lines 398–405: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt#398](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/node/MeasureAndLayoutDelegate.kt#398)
+[^androidcomposeview-291]: AndroidComposeView.android.kt, lines 291–292: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#291](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#291)
+[^androidcomposeview-701]: AndroidComposeView.android.kt, lines 701–703: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#701](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#701)
+[^androidcomposeview-2247]: AndroidComposeView.android.kt, lines 2247–2256: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2247](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2247)
+[^androidcomposeview-2197]: AndroidComposeView.android.kt, lines 2197–2225: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2197](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2197)
+[^androidcomposeview-2258]: AndroidComposeView.android.kt, lines 2258–2262: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2258](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2258)
+[^androidcomposeview-2447]: AndroidComposeView.android.kt, lines 2447–2451: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2447](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2447)
+[^phonewindow-15-178]: PhoneWindow.java at android-15.0.0_r1, lines 178–184: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#178](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#178)
+[^phonewindow-15-450]: PhoneWindow.java at android-15.0.0_r1, lines 450–459: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#450](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#450)
+[^phonewindow-16-186]: PhoneWindow.java at android-16.0.0_r1, lines 186–192: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#186](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#186)
+[^phonewindow-16-477]: PhoneWindow.java at android-16.0.0_r1, lines 477–485: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#477](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#477)
+[^phonewindow-16-495]: PhoneWindow.java at android-16.0.0_r1, lines 495–498: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#495](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#495)
+[^constraints-size-modifier]: Constraints and modifier order, "The size modifier": [https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#size-modifier](https://developer.android.com/develop/ui/compose/layouts/constraints-modifiers#size-modifier)
+[^phases-3-phases]: Compose phases, "The three phases of a frame": [https://developer.android.com/develop/ui/compose/phases#3-phases](https://developer.android.com/develop/ui/compose/phases#3-phases)
+[^android-15-edge-to-edge]: Android 15 behavior changes, "Edge-to-edge enforcement": [https://developer.android.com/about/versions/15/behavior-changes-15#edge-to-edge](https://developer.android.com/about/versions/15/behavior-changes-15#edge-to-edge)
+[^android-16-edge-to-edge]: Android 16 behavior changes, "Edge to edge opt-out going away": [https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge](https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge)

@@ -1,0 +1,469 @@
+---
+title: "Input & touch dispatch"
+section: UI Machinery
+sidebar:
+  order: 5
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { "androidx.compose.ui:ui": "1.13.1" }
+  emulator: { image: "system-images;android-37.0;google_apis;arm64-v8a", revision: 8 }
+sources:
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/mapper/TouchInputMapper.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/InputManager.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/WindowState.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/PointerInputEventProcessor.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt
+  - https://source.android.com/docs/core/interaction/input
+  - https://source.android.com/docs/core/interaction/input/getevent
+  - https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup
+  - https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures
+  - https://developer.android.com/develop/ui/views/touch-and-input/gestures/gesturenav
+  - https://developer.android.com/about/versions/10/behavior-changes-all
+  - https://developer.android.com/about/versions/12/behavior-changes-all
+  - https://developer.android.com/about/versions/17/behavior-changes-all
+rebuild: true
+device: true
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A touch on the screen is not one event. It is a gesture: a stream of motion events. A gesture starts with `ACTION_DOWN`. `ACTION_MOVE` events report the movement of the finger. The gesture ends with `ACTION_UP` when the last finger goes up, or with `ACTION_CANCEL`[^motionevent-145].
+
+The events of one gesture must go to one view. For example, a view can show a pressed state while the finger is down. If the view does not get the end of the gesture, it stays pressed. A list must also take a gesture from a child when the user starts to scroll.
+
+Thus the system must answer two questions for each event:
+
+- Which window gets the event? The windows of other apps can be on the screen too, for example overlays[^android-12-untrusted].
+- Which view in that window gets the event?
+
+The simple answer is: the view under the finger. This chapter builds a dispatcher with that rule and shows where it breaks. Then it shows how the platform answers the two questions.
+
+## Build it naive
+
+The rebuild is a dispatcher in plain Kotlin, in the module `samples/touch-dispatch`. It uses no `android.*` class. A data class stands in for `MotionEvent`. It has one pointer: an action and a position:
+
+<Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="event" />
+
+`Node` stands in for a View or a ViewGroup. Its bounds are in window coordinates, so the rebuild needs no offset for each child. `pressed` is true from `DOWN` until `UP` or `CANCEL`. `received` records each action that the node got, so that the tests can read it.
+
+`hitTest` finds the topmost node under a point. ViewGroup scans its children from front to back[^viewgroup-2839]. By default, this is from the last child to the first. If a child has a Z value that is not 0, ViewGroup sorts the children by Z first[^viewgroup-4587]. If a ViewGroup sets a custom drawing order, it scans in that order[^viewgroup-2839]. `hitTest` scans from the last child to the first. If no child contains the point, the node itself is the result:
+
+<Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="node" />
+
+`NaiveDispatcher` does a new hit test from the root for each event. It gives the event to the node that the hit test finds:
+
+<Snippet file="touch-dispatch/src/main/kotlin/NaiveDispatcher.kt" region="dispatcher" />
+
+Four tests check the normal cases: a tap on one node, two children on top of each other, a point that only the parent contains, and a point outside the root. In these tests, the finger does not move from one node to a different node. The tests pass.
+
+## Where it breaks
+
+The dispatcher keeps no record of the node that got `DOWN`. The breaking test puts two children side by side: A on the left and B on the right. The finger goes down in A, moves into B and goes up in B:
+
+<Snippet file="touch-dispatch/src/test/kotlin/NaiveDispatcherTest.kt" region="flaw" />
+
+The test passes. It shows the flaw:
+
+- A got `DOWN` and nothing more. A did not get `UP` or `CANCEL`, so A stays pressed.
+- B got `MOVE` and `UP`, but not `DOWN`. B got the end of a gesture that it did not start.
+
+The `MotionEvent` class states the rule that the rebuild breaks. The framework tries to give each view a consistent stream of events. Views must always expect `ACTION_CANCEL`[^motionevent-182].
+
+The rebuild has a second gap. A parent cannot take a gesture from a child. A scroll container must do this when the finger moves far enough. Then the child must get `ACTION_CANCEL`[^viewgroup-guide-intercept].
+
+## The real thing
+
+A touch goes through two parts of the system. The input system reads the touchscreen and picks a window. Then the app gives the event to the views of that window. Each part picks its target when a finger goes down, not for each event.
+
+### From the kernel to a motion event
+
+A device driver in the Linux kernel changes the signals of the touchscreen into Linux input events. EventHub reads these events from the evdev driver of each input device. InputReader decodes them into Android input events[^input-pipeline]. The steps are:
+
+- EventHub opens the devices in `/dev/input`[^eventhub-2338][^eventhub-3125]. It watches that directory with inotify, so it sees new devices[^eventhub-1084]. It waits for input from all devices with `epoll_wait`[^eventhub-2202]. Then it reads the events of each device that has input[^eventhub-2102].
+- The InputReader thread gets the raw events from EventHub in `loopOnce`[^inputreader-196]. It gives the events of each device to the `InputDevice` of that device[^inputreader-425].
+- For a touchscreen, `TouchInputMapper` changes the raw X and Y of each pointer into display coordinates[^touchinputmapper-2216]. `dispatchMotion` makes a `NotifyMotionArgs` with an action, for example `AMOTION_EVENT_ACTION_DOWN`[^touchinputmapper-2259]. `NotifyMotionArgs` is the motion event of the input system.
+
+Prompt 2 of "Try it" shows the raw events of the touchscreen.
+
+<GoDeeper title="the listener chain of InputManager">
+
+`InputManager` connects InputReader to InputDispatcher with a chain of listeners. The constructor builds the chain from the end. It makes InputDispatcher first. Each later stage gets the last stage as its next listener. InputReader comes last, so it is the start of the chain[^inputmanager-141]. Thus a motion event goes through these stages in this order:
+
+1. InputReader
+2. UnwantedInteractionBlocker
+3. PointerChoreographer
+4. InputProcessor
+5. InputDeviceMetricsCollector, if `ENABLE_INPUT_DEVICE_USAGE_METRICS` is true
+6. InputFilter
+7. InteractionReporter, if the constructor gets `createInteractionReporter` with the value true
+8. InputDispatcher
+
+A `TracedInputListener` wraps each stage after InputReader[^inputmanager-141].
+
+</GoDeeper>
+
+Since Android 17, for all apps, if an app requests pointer capture and the user uses a touchpad, the system recognizes pointer movement and scroll gestures. It reports them to the app as the movement and scroll of a captured mouse. Before, the app got the absolute finger positions. To get the absolute data, an app calls `View.requestPointerCapture(int)` with `View.POINTER_CAPTURE_MODE_ABSOLUTE`[^android-17-touchpad].
+
+### A window gets an input channel
+
+`WindowState.openInputChannel` asks the input manager for a new input channel for its window. The window manager keeps the token of the channel, and maps the token to the window[^windowstate-2680]. InputDispatcher makes a pair of channels. It keeps the server end in a new connection and returns the client end[^inputdispatcher-6431]. Each end of the pair is a Unix domain socket of type `SOCK_SEQPACKET`[^inputtransport-359]. `openInputChannelPair` requests a send buffer and a receive buffer of 32 KB for each socket with `setsockopt`[^inputtransport-97][^inputtransport-359]. InputDispatcher gives each motion event to the `InputPublisher` of the connection of the window[^inputdispatcher-3878]. `InputPublisher` writes the event to its channel as one message[^inputtransport-588].
+
+ViewRootImpl gives an `InputChannel` to `addToDisplayAsUser` when it adds the window[^viewrootimpl-1784]. Then it wraps the channel in a `WindowInputEventReceiver` on the Looper of the current thread[^viewrootimpl-1893].
+
+The dispatcher must also know where each window is. The window manager fills an `InputWindowHandle` for each window that has a channel token and a surface. The window must also be able to get touch input, and the window manager must not have removed it[^inputmonitor-619]. The handle holds the channel token, the flags and the touchable region of the window[^inputmonitor-253]. If a value of the handle changed, the window manager applies the handle to the surface of the window in a SurfaceControl transaction[^inputmonitor-679]. InputDispatcher gets the list of windows of each display in `onWindowInfosChanged`[^inputdispatcher-7373].
+
+### The dispatcher picks a window when a finger goes down
+
+InputDispatcher does not search the windows again for each event. It starts a new gesture on a down action, and also on a scroll action and on the hover enter and hover move actions[^inputdispatcher-2564]. For a new gesture, it finds the touched window at the position of the pointer[^inputdispatcher-2587]. It also finds a window for each later finger that goes down on a touchscreen, because it splits the touch of each source that is not a mouse[^inputdispatcher-2587][^inputdispatcher-753]. It saves the result in a touch state, so that the later events of the gesture can use it. A scroll event is the exception: its touch state is valid for that one event only[^inputdispatcher-2943].
+
+This is the fix that the rebuild needs, at the level of windows. The rebuild hit-tests again for each event. InputDispatcher hit-tests only when a finger goes down, not for each move of the finger.
+
+A slippery window is an exception. If the touched window is slippery, the dispatcher hit-tests again on a move with one pointer. Then the touch can slip out of the window into a different window[^inputdispatcher-2747].
+
+Since Android 10, for all apps, if the user turns on gesture navigation, the system takes a swipe in from the edge of the screen as Back. The exception is an app that overrides that gesture for parts of the screen[^android-10-gesture-nav]. To keep edge swipes for its own views, an app gives a list of rectangles to `View.setSystemGestureExclusionRects()`[^gesturenav-back].
+
+### The main thread reads the channel
+
+The app reads the client end of the channel on the thread of the `WindowInputEventReceiver`[^viewrootimpl-1893]. The native receiver adds the socket fd to the Looper of the thread with `ALOOPER_EVENT_INPUT`[^inputeventreceiver-250][^inputeventreceiver-326]. When the fd has input, the Looper calls `handleEvent`, and the receiver consumes the events[^inputeventreceiver-418]. The chapter [Main thread](/launch-path/main-thread/) shows how the Looper waits on a file descriptor.
+
+The app does not get each move at once. `InputConsumer` appends the `ACTION_MOVE` samples of one device to a batch[^inputconsumer-293]. Then one `MotionEvent` holds the batch. `getX` gives the newest position, and `getHistoricalX` gives the older positions of the batch[^motionevent-99].
+
+When a batch waits, ViewRootImpl posts a `CALLBACK_INPUT` callback to the Choreographer. The exception is unbuffered input: then ViewRootImpl consumes the batch at once[^viewrootimpl-11470][^viewrootimpl-11405]. In each frame, the Choreographer runs the input callbacks first, before the animation and traversal callbacks[^choreographer-1201]. Thus the moves of a frame reach the views before measure, layout and draw. The chapter [Choreographer & the first frame](/launch-path/first-frame/) shows the callbacks of a frame.
+
+<GoDeeper title="resampling">
+
+`InputConsumer` can resample the touch positions of a batch. A comment says that resampling aligns the touch coordinates with the VSYNC signal, so that scrolls are smoother. The system property `ro.input.resampling` turns it on or off. It is on by default[^inputconsumer-145]. If resampling is on, `consumeBatch` moves the sample time back from the frame time by `RESAMPLE_LATENCY`, 5 ms. Then it gives the samples up to that time[^inputconsumer-426].
+
+</GoDeeper>
+
+### ViewRootImpl gives the event to the window
+
+ViewRootImpl sends each event through a chain of input stages[^viewrootimpl-1918]. For a pointer event, `ViewPostImeInputStage` calls `mView.dispatchPointerEvent` on the root view[^viewrootimpl-8780]. For a touch event, `dispatchPointerEvent` calls `dispatchTouchEvent`[^view-17290]. After the dispatch, ViewRootImpl calls `finishInputEvent` on the receiver. The call tells the receiver if a view handled the event[^viewrootimpl-11347].
+
+In an Activity, the Activity sees each touch before its views:
+
+1. `DecorView.dispatchTouchEvent` gives the event to the callback of the window[^decorview-422]. The Activity sets itself as that callback[^activity-9232].
+2. `Activity.dispatchTouchEvent` calls `onUserInteraction` on `ACTION_DOWN`. Then it gives the event to the window with `superDispatchTouchEvent`. It calls `Activity.onTouchEvent` only if no view handles the event[^activity-4670].
+3. `PhoneWindow.superDispatchTouchEvent` gives the event back to the DecorView[^phonewindow-2016]. `DecorView.superDispatchTouchEvent` calls `dispatchTouchEvent` of its superclass[^decorview-481]. DecorView is a `FrameLayout`[^decorview-130], so the normal ViewGroup dispatch runs.
+
+### ViewGroup keeps a touch target
+
+`ViewGroup.dispatchTouchEvent` is the real fix of the flaw. It keeps a list of touch targets: the children that take the current gesture.
+
+1. On `ACTION_DOWN`, it clears the old touch targets and the touch state. A comment gives the reason: the framework can drop the `UP` or `CANCEL` of the last gesture, for example after an app switch or an ANR[^viewgroup-2772].
+2. It calls `onInterceptTouchEvent` on `ACTION_DOWN` and while a touch target exists, unless a child disallowed the intercept[^viewgroup-2781].
+3. If it does not intercept, it looks for a new touch target only on `ACTION_DOWN`, on `ACTION_POINTER_DOWN` if it splits touches, and on `ACTION_HOVER_MOVE`[^viewgroup-2824]. It scans its children from front to back[^viewgroup-2839]. It skips each child that cannot get pointer events or that does not contain the point. If a child handles the event, the ViewGroup adds the child as a touch target[^viewgroup-2863].
+4. It sends each later event of the gesture to the touch targets, not to the child under the finger. If it has no touch target, it handles the event itself, as a plain View[^viewgroup-2918].
+5. On `ACTION_UP` or `ACTION_CANCEL`, it resets the touch state[^viewgroup-2958].
+
+The parent can still take the gesture. If `onInterceptTouchEvent` returns true while a touch target exists, the ViewGroup sends `ACTION_CANCEL` to the target and removes the target[^viewgroup-2933]. `dispatchTransformedTouchEvent` changes the action of the event to `ACTION_CANCEL` for this[^viewgroup-3215]. On the next event, no touch target exists, and the event is not `ACTION_DOWN`. Thus the ViewGroup does not call `onInterceptTouchEvent` again. It intercepts the event[^viewgroup-2781] and gives it to its own `onTouchEvent`[^viewgroup-2918]. The comment of `onInterceptTouchEvent` gives the same order of events[^viewgroup-3384].
+
+A parent usually intercepts after the touch slop. The touch slop is the distance in pixels that a touch can move before the system takes the gesture as a scroll. `ViewConfiguration` gives the value[^viewgroup-guide-slop]. A child can stop the intercept with `requestDisallowInterceptTouchEvent`. The call goes up to each parent of the child[^viewgroup-3365].
+
+### The view handles the event
+
+`View.dispatchTouchEvent` applies a security filter[^view-16932]. If the view filters touches when another visible window is above its window, and the event has `FLAG_WINDOW_IS_OBSCURED`, the view drops the event[^view-17031]. Then an enabled `OnTouchListener` gets the event. `onTouchEvent` runs only if the listener does not consume the event[^view-16978].
+
+`View.onTouchEvent` uses the touch slop too. On a move, if the point is outside the view by more than the touch slop, the view clears its pressed state[^view-18625]. Thus a real view does not stay pressed as node A of the rebuild does.
+
+Since Android 12, for all apps, the system blocks by default the touches that pass through some windows of another app. An example is an overlay with the flag `FLAG_NOT_TOUCHABLE`[^android-12-untrusted]. Then Logcat shows "Untrusted touch due to occlusion by PACKAGE_NAME"[^android-12-untrusted-log]. To turn off the block for one app, disable the compat change `BLOCK_UNTRUSTED_TOUCHES` for that app[^android-12-untrusted-test].
+
+### Compose uses the same path
+
+A Compose UI gets touches through the same View path. `AndroidComposeView` is a View. It overrides `dispatchTouchEvent`[^androidcomposeview-2864]. It converts each `MotionEvent` and gives it to its `PointerInputEventProcessor`[^androidcomposeview-3201].
+
+Compose keeps a target too. It hit-tests the layout tree only for a pointer that goes down, or for hover. It keeps the hit path of that pointer in a `HitPathTracker`[^pointerinputeventprocessor-97]. Then it sends the changes through the stored paths[^pointerinputeventprocessor-118]. The Compose docs say that later events of the same pointer go to the same chain of composables, also if they occur outside the bounds of a composable[^compose-dispatch].
+
+<GoDeeper title="the three passes of Compose">
+
+`HitPathTracker` sends each pointer event through the hit path in three passes[^hitpathtracker-162][^hitpathtracker-445]. The passes are:
+
+1. In the Initial pass, the event goes from the top of the UI tree to the bottom. Thus a parent can intercept an event before the child can consume it.
+2. In the Main pass, the event goes from the leaves up to the root. Most gestures consume events in this pass.
+3. In the Final pass, the event goes from the top to the leaves again. Thus a child can react to the consumption by its parent[^compose-propagation].
+
+A handler consumes a change, so that its parent knows not to react to it. Consumption does not stop the event. Each handler must check if a different handler consumed the change, and then ignore the change[^compose-consumption].
+
+</GoDeeper>
+
+## Mental model
+
+A touch is a gesture, and each layer picks its target when a finger goes down, not for each event. The kernel reports raw touch events in `/dev/input`. EventHub reads them, and InputReader makes motion events in display coordinates. InputDispatcher picks a window for each finger that goes down, keeps it in a touch state, and writes the events of the gesture to the input channel of that window. The main thread of the app reads the channel, and gets the moves in batches at the frame. ViewRootImpl gives each event to the root view. The Activity sees the event first, and then the ViewGroup dispatch runs. Each ViewGroup picks a touch target on `ACTION_DOWN` and sends the rest of the gesture to it. If a parent intercepts, the target gets `ACTION_CANCEL`, and the parent gets the rest of the gesture. Compose keeps a hit path for each pointer in the same way.
+
+```mermaid
+flowchart TD
+  kernel["Kernel: events in /dev/input"] --> eh["EventHub"]
+  eh --> ir["InputReader: motion event in display coordinates"]
+  ir --> id["InputDispatcher: picks a window on DOWN, keeps a touch state"]
+  id --> ch["Input channel: a socket pair"]
+  ch --> main["Main thread: moves in batches at the frame"]
+  main --> vri["ViewRootImpl"]
+  vri --> act["Activity.dispatchTouchEvent"]
+  act --> vg["ViewGroup: picks a touch target on DOWN"]
+  vg -->|"later events"| target["Touch target"]
+  vg -->|"intercept: CANCEL to the target"| parent["onTouchEvent of the parent"]
+```
+
+## Try it
+
+### 1. Store the target in the rebuild
+
+Change `NaiveDispatcher` so that it hit-tests only on `DOWN`. Store the node that the hit test finds. Send each later event to the stored node. Clear the stored node after `UP` or `CANCEL`. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :touch-dispatch:test
+```
+
+The breaking test fails, because A now gets `MOVE` and `UP`, and A is no longer pressed. The other four tests pass. The Gradle output includes these lines:
+
+```
+NaiveDispatcherTest > naiveDispatch_leavesChildPressed_whenFingerMovesToSibling() FAILED
+    org.opentest4j.AssertionFailedError at NaiveDispatcherTest.kt:53
+
+5 tests completed, 1 failed
+```
+
+Then add the intercept. Give `Node` an `onInterceptTouchEvent`. Make the root intercept a `MOVE` that is more than a touch slop from the `DOWN`. When the root intercepts, send `CANCEL` to the stored node, and store the root. Write a test: `DOWN` in A, and then a `MOVE` past the touch slop. A must get `CANCEL`, and the root must get the later events.
+
+### 2. Follow a tap from the kernel to the window
+
+Start an emulator with the system image of the checked stamp. Show the raw events of the input devices, with labels (`-l`) and time stamps (`-t`)[^getevent-live]. Run this command:
+
+{/* Edit step: if getevent cannot open /dev/input on the emulator of the checked stamp, add the step that the capture needs. */}
+
+```sh
+adb shell getevent -lt
+```
+
+Tap the emulator screen one time. Then stop `getevent` with Ctrl+C.
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+[ …] …: EV_ABS ABS_MT_TRACKING_ID …
+[ …] …: EV_ABS ABS_MT_POSITION_X …
+[ …] …: EV_ABS ABS_MT_POSITION_Y …
+…
+[ …] …: EV_SYN SYN_REPORT …
+…
+[ …] …: EV_ABS ABS_MT_TRACKING_ID ffffffff
+…
+[ …] …: EV_SYN SYN_REPORT …
+```
+
+Each line is one raw event of the kernel: the type, the code and the value. EventHub copies these three fields of each event[^eventhub-2126]. The touchscreen reports a contact with the Linux multi-touch protocol: a tracking ID and the X and Y position of the contact. In the example of the getevent page, each group of events ends with `SYN_REPORT`. In the last group, the tracking ID of each contact changes to `ffffffff`[^getevent-live]. EventHub reads these events, before InputReader makes a motion event of them.
+
+Install and start the `touchDispatch` flavor of the launch app. From the repo root, run:
+
+```sh
+samples/gradlew -p samples :launch-app:installTouchDispatchRelease
+adb shell am start -n io.github.imgurpreetsk.afp.launchapp.touchDispatch/io.github.imgurpreetsk.afp.launchapp.TouchDispatchActivity
+```
+
+Print the state of the input system:
+
+```sh
+adb shell dumpsys input
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+Input Reader State (Nums of device: …):
+…
+Input Dispatcher State:
+…
+  Display: …
+  …
+    Windows:
+      0: …
+      …
+…
+  Connections:
+    …: channelName='…', status=…, isFocusMonitor=…, responsive=…
+    …
+```
+
+- The InputReader part gives the number of input devices, and then lists them[^inputreader-983].
+- The InputDispatcher part has a list of windows for each display[^inputdispatcher-5499]. The window of `TouchDispatchActivity` is in that list.
+- `Connections` has one line for each input channel of the dispatcher. If a connection has events in its outbound queue or its wait queue, the dump lists them[^inputdispatcher-7694].
+
+### 3. Watch a parent take the gesture
+
+The `touchDispatch` flavor shows one child view in a parent ViewGroup. The Activity, the parent and the child log their touch calls with the tag `TouchDispatch`. `MotionEvent.actionToString` gives the name of each action, for example `ACTION_DOWN`[^motionevent-4246]. The parent intercepts a vertical move that is larger than the touch slop. The child returns true for `ACTION_DOWN`, so it becomes the touch target.
+
+In one terminal, show the log:
+
+```sh
+adb logcat -s TouchDispatch
+```
+
+In a second terminal, tap the screen:
+
+```sh
+adb shell input tap 540 1200
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_DOWN returns false
+… D TouchDispatch: child.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: child.onTouchEvent ACTION_DOWN
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_UP returns false
+… D TouchDispatch: child.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: child.onTouchEvent ACTION_UP
+```
+
+The Activity sees each event first[^activity-4670]. The parent calls its `onInterceptTouchEvent` on `ACTION_DOWN`, and then for each event while the child is its touch target[^viewgroup-2781]. The child gets the whole gesture.
+
+Then swipe up by 600 pixels in 300 ms:
+
+```sh
+adb shell input swipe 540 1200 540 600 300
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_DOWN returns false
+… D TouchDispatch: child.dispatchTouchEvent ACTION_DOWN
+… D TouchDispatch: child.onTouchEvent ACTION_DOWN
+…
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.onInterceptTouchEvent ACTION_MOVE returns true
+… D TouchDispatch: child.dispatchTouchEvent ACTION_CANCEL
+… D TouchDispatch: child.onTouchEvent ACTION_CANCEL
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_MOVE
+… D TouchDispatch: parent.onTouchEvent ACTION_MOVE
+…
+… D TouchDispatch: Activity.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.dispatchTouchEvent ACTION_UP
+… D TouchDispatch: parent.onTouchEvent ACTION_UP
+```
+
+- Before the move passes the touch slop, the child gets each `ACTION_MOVE`. The number of these moves can change between runs.
+- The first move past the touch slop makes `onInterceptTouchEvent` return true. The child gets that event as `ACTION_CANCEL`, and the parent removes the child as touch target[^viewgroup-2933].
+- The later events go to `onTouchEvent` of the parent. The parent does not call `onInterceptTouchEvent` for them[^viewgroup-2781][^viewgroup-2918].
+
+[^motionevent-145]: MotionEvent.java, lines 145–156: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#145)
+[^android-12-untrusted]: Android 12 behavior changes, "Untrusted touch events are blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)
+[^viewgroup-2839]: ViewGroup.java, lines 2839–2849: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2839)
+[^viewgroup-4587]: ViewGroup.java, lines 4587–4621: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4587](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#4587)
+[^motionevent-182]: MotionEvent.java, lines 182–195: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#182](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#182)
+[^viewgroup-guide-intercept]: Manage touch events in a ViewGroup, "Intercept touch events in a ViewGroup": [https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#intercept](https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#intercept)
+[^input-pipeline]: Input, "Input pipeline": [https://source.android.com/docs/core/interaction/input#input-pipeline](https://source.android.com/docs/core/interaction/input#input-pipeline)
+[^eventhub-2338]: EventHub.cpp, lines 2338–2339: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2338](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2338)
+[^eventhub-3125]: EventHub.cpp, lines 3125–3128: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#3125](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#3125)
+[^eventhub-1084]: EventHub.cpp, lines 1084–1087: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#1084](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#1084)
+[^eventhub-2202]: EventHub.cpp, line 2202: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2202](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2202)
+[^eventhub-2102]: EventHub.cpp, lines 2102–2105: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2102](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2102)
+[^inputreader-196]: InputReader.cpp, line 196: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#196](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#196)
+[^inputreader-425]: InputReader.cpp, line 425: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#425](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#425)
+[^touchinputmapper-2216]: TouchInputMapper.cpp, lines 2216–2219: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/mapper/TouchInputMapper.cpp#2216](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/mapper/TouchInputMapper.cpp#2216)
+[^touchinputmapper-2259]: TouchInputMapper.cpp, lines 2259–2329: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/mapper/TouchInputMapper.cpp#2259](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/mapper/TouchInputMapper.cpp#2259)
+[^inputmanager-141]: InputManager.cpp, lines 141–178: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/InputManager.cpp#141](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/InputManager.cpp#141)
+[^android-17-touchpad]: Android 17 behavior changes, "Touchpads deliver relative events by default during pointer capture": [https://developer.android.com/about/versions/17/behavior-changes-all#touchpad-pointer-capture](https://developer.android.com/about/versions/17/behavior-changes-all#touchpad-pointer-capture)
+[^windowstate-2680]: WindowState.java, lines 2680–2690: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/WindowState.java#2680](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/WindowState.java#2680)
+[^inputdispatcher-6431]: InputDispatcher.cpp, lines 6431–6453: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#6431](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#6431)
+[^inputtransport-359]: InputTransport.cpp, lines 359–386: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp#359](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp#359)
+[^inputtransport-97]: InputTransport.cpp, line 97: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp#97](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp#97)
+[^inputdispatcher-3878]: InputDispatcher.cpp, lines 3878–3890: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#3878](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#3878)
+[^inputtransport-588]: InputTransport.cpp, lines 588–679: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp#588](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputTransport.cpp#588)
+[^viewrootimpl-1784]: ViewRootImpl.java, lines 1784–1786: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1784](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1784)
+[^viewrootimpl-1893]: ViewRootImpl.java, lines 1893–1899: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1893](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1893)
+[^inputmonitor-619]: InputMonitor.java, lines 619–675: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java#619](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java#619)
+[^inputmonitor-253]: InputMonitor.java, lines 253–337: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java#253](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java#253)
+[^inputmonitor-679]: InputMonitor.java, lines 679–687: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java#679](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/InputMonitor.java#679)
+[^inputdispatcher-7373]: InputDispatcher.cpp, lines 7373–7402: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7373](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7373)
+[^inputdispatcher-2564]: InputDispatcher.cpp, lines 2564–2568: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2564](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2564)
+[^inputdispatcher-2587]: InputDispatcher.cpp, lines 2587–2596: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2587](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2587)
+[^inputdispatcher-753]: InputDispatcher.cpp, lines 753–761: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#753](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#753)
+[^inputdispatcher-2943]: InputDispatcher.cpp, lines 2943–2952: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2943](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2943)
+[^inputdispatcher-2747]: InputDispatcher.cpp, lines 2747–2756: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2747](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#2747)
+[^android-10-gesture-nav]: Android 10 behavior changes, "Gesture Navigation": [https://developer.android.com/about/versions/10/behavior-changes-all#gesture-nav](https://developer.android.com/about/versions/10/behavior-changes-all#gesture-nav)
+[^gesturenav-back]: Gesture navigation, "Conflicts with back gestures": [https://developer.android.com/develop/ui/views/touch-and-input/gestures/gesturenav#back-gestures](https://developer.android.com/develop/ui/views/touch-and-input/gestures/gesturenav#back-gestures)
+[^inputeventreceiver-250]: android_view_InputEventReceiver.cpp, lines 250–253: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp#250](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp#250)
+[^inputeventreceiver-326]: android_view_InputEventReceiver.cpp, lines 326–332: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp#326](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp#326)
+[^inputeventreceiver-418]: android_view_InputEventReceiver.cpp, lines 418–438: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp#418](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_view_InputEventReceiver.cpp#418)
+[^inputconsumer-293]: InputConsumer.cpp, lines 293–352: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp#293](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp#293)
+[^motionevent-99]: MotionEvent.java, lines 99–109: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#99](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#99)
+[^viewrootimpl-11470]: ViewRootImpl.java, lines 11470–11482: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#11470](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#11470)
+[^viewrootimpl-11405]: ViewRootImpl.java, lines 11405–11416: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#11405](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#11405)
+[^choreographer-1201]: Choreographer.java, lines 1201–1211: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1201](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/Choreographer.java#1201)
+[^inputconsumer-145]: InputConsumer.cpp, lines 145–170: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp#145](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp#145)
+[^inputconsumer-426]: InputConsumer.cpp, lines 426–447: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp#426](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/input/InputConsumer.cpp#426)
+[^viewrootimpl-1918]: ViewRootImpl.java, lines 1918–1932: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1918](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#1918)
+[^viewrootimpl-8780]: ViewRootImpl.java, lines 8780–8800: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#8780](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#8780)
+[^view-17290]: View.java, lines 17290–17296: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#17290](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#17290)
+[^viewrootimpl-11347]: ViewRootImpl.java, lines 11347–11367: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#11347](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewRootImpl.java#11347)
+[^decorview-422]: DecorView.java, lines 422–429: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java#422](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java#422)
+[^activity-9232]: Activity.java, lines 9232–9234: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#9232](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#9232)
+[^activity-4670]: Activity.java, lines 4670–4678: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#4670](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#4670)
+[^phonewindow-2016]: PhoneWindow.java, lines 2016–2017: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#2016](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#2016)
+[^decorview-481]: DecorView.java, lines 481–483: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java#481](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java#481)
+[^decorview-130]: DecorView.java, line 130: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java#130](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/DecorView.java#130)
+[^viewgroup-2772]: ViewGroup.java, lines 2772–2779: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2772](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2772)
+[^viewgroup-2781]: ViewGroup.java, lines 2781–2797: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2781](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2781)
+[^viewgroup-2824]: ViewGroup.java, lines 2824–2826: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2824](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2824)
+[^viewgroup-2863]: ViewGroup.java, lines 2863–2896: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2863](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2863)
+[^viewgroup-2918]: ViewGroup.java, lines 2918–2956: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2918](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2918)
+[^viewgroup-2958]: ViewGroup.java, lines 2958–2962: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2958](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2958)
+[^viewgroup-2933]: ViewGroup.java, lines 2933–2951: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2933](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#2933)
+[^viewgroup-3215]: ViewGroup.java, lines 3215–3222: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#3215](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#3215)
+[^viewgroup-3384]: ViewGroup.java, lines 3384–3420: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#3384](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#3384)
+[^viewgroup-guide-slop]: Manage touch events in a ViewGroup, "Use ViewConfiguration constants": [https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#vc](https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup#vc)
+[^viewgroup-3365]: ViewGroup.java, lines 3365–3382: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#3365](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/ViewGroup.java#3365)
+[^view-16932]: View.java, lines 16932–16972: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#16932](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#16932)
+[^view-17031]: View.java, lines 17031–17037: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#17031](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#17031)
+[^view-16978]: View.java, lines 16978–17006: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#16978](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#16978)
+[^view-18625]: View.java, lines 18625–18635: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#18625](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#18625)
+[^android-12-untrusted-log]: Android 12 behavior changes, "Detect when an untrusted touch is blocked": [https://developer.android.com/about/versions/12/behavior-changes-all#detect-untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#detect-untrusted-touch-events)
+[^android-12-untrusted-test]: Android 12 behavior changes, "Test the change": [https://developer.android.com/about/versions/12/behavior-changes-all#test-untrusted-touch-events](https://developer.android.com/about/versions/12/behavior-changes-all#test-untrusted-touch-events)
+[^androidcomposeview-2864]: AndroidComposeView.android.kt, line 2864: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2864](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#2864)
+[^androidcomposeview-3201]: AndroidComposeView.android.kt, lines 3201–3221: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#3201](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeView.android.kt#3201)
+[^pointerinputeventprocessor-97]: PointerInputEventProcessor.kt, lines 97–116: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/PointerInputEventProcessor.kt#97](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/PointerInputEventProcessor.kt#97)
+[^pointerinputeventprocessor-118]: PointerInputEventProcessor.kt, lines 118–120: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/PointerInputEventProcessor.kt#118](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/PointerInputEventProcessor.kt#118)
+[^compose-dispatch]: Understand gestures, "Event dispatching and hit-testing": [https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-dispatching](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-dispatching)
+[^hitpathtracker-162]: HitPathTracker.kt, lines 162–189: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt#162](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt#162)
+[^hitpathtracker-445]: HitPathTracker.kt, lines 445–469: [https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt#445](https://android.googlesource.com/platform/frameworks/support/+/baec1a2224f4776c726619546fdf561d8ea17fa0/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/input/pointer/HitPathTracker.kt#445)
+[^compose-propagation]: Understand gestures, "Event propagation": [https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-propagation](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-propagation)
+[^compose-consumption]: Understand gestures, "Event consumption": [https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-consumption](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures#event-consumption)
+[^getevent-live]: getevent, "Show live events": [https://source.android.com/docs/core/interaction/input/getevent#showing-live-events](https://source.android.com/docs/core/interaction/input/getevent#showing-live-events)
+[^eventhub-2126]: EventHub.cpp, lines 2126–2133: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2126](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/EventHub.cpp#2126)
+[^inputreader-983]: InputReader.cpp, line 983: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#983](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/reader/InputReader.cpp#983)
+[^inputdispatcher-5499]: InputDispatcher.cpp, lines 5499–5521: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#5499](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#5499)
+[^inputdispatcher-7694]: InputDispatcher.cpp, lines 7694–7721: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7694](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp#7694)
+[^motionevent-4246]: MotionEvent.java, lines 4246–4257: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#4246](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/MotionEvent.java#4246)
