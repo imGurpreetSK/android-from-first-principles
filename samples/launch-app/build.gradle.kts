@@ -123,6 +123,13 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the images-and-memory chapter. Its device prompts run installImagesAndMemoryRelease.
+        create("imagesAndMemory") {
+            dimension = "chapter"
+            applicationIdSuffix = ".imagesAndMemory"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
