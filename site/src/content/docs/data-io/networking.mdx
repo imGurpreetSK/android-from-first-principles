@@ -1,0 +1,463 @@
+---
+title: "Networking: OkHttp & Retrofit"
+section: Data & I/O
+sidebar:
+  order: 3
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { okhttp: "5.5.1", retrofit: "3.0.0" }
+  emulator: { image: "system-images;android-37.0;google_apis;arm64-v8a", revision: 8 }
+sources:
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectInterceptor.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/platform/Platform.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/dns/InetAddressDns.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/PlatformRegistry.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/Android17SocketAdapter.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt
+  - https://github.com/square/okhttp/blob/parent-5.5.1/docs/features/interceptors.md
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/ServiceMethod.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/KotlinExtensions.kt
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/OkHttpCall.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Platform.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/AndroidMainExecutor.java
+  - https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/DefaultCallAdapterFactory.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java
+  - https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/io/Libcore.java
+  - https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/io/BlockGuardOs.java
+  - https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/net/Inet6AddressImpl.java
+  - https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/NetworkSecurityPolicy.java
+  - https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/NetworkSecurityConfig.java
+  - https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/data/etc/platform.xml
+  - https://developer.android.com/privacy-and-security/security-config
+  - https://developer.android.com/about/versions/10/behavior-changes-all
+  - https://developer.android.com/about/versions/15/behavior-changes-all
+  - https://developer.android.com/about/versions/15/behavior-changes-15
+  - https://developer.android.com/about/versions/17/behavior-changes-17
+rebuild: true
+device: true
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app sends most of its HTTP requests to a small set of hosts. Before the first byte of a request goes to a server, the client must do three steps. It resolves the host name to IP addresses with a DNS lookup[^routeselector-226]. It does a TCP handshake and, if necessary, a TLS handshake[^connectplan-51]. If each request does these three steps again, each request waits for them. The KDoc of `OkHttpClient` gives the fix: reuse connections and threads, because reuse reduces latency and saves memory[^okhttpclient-56].
+
+A request also needs work before and after the network: default headers, cookies, redirects and retries. If each call site of the app does this work, each call site repeats it. OkHttp puts each step in an interceptor, and it runs the interceptors of a call as one chain[^realcall-210]. Retrofit adds one more layer on top. It turns a call of a Kotlin or Java interface method into an OkHttp call[^retrofit-157][^okhttpcall-210].
+
+Under OkHttp, the platform adds two rules that the app process gets when it starts. The main thread must not use the network[^activitythread-8132][^strictmode-1592]. If the app targets API level 28 or higher, cleartext HTTP is off by default[^security-config-cleartext].
+
+## Build it naive
+
+The rebuild is an HTTP client in plain Kotlin, in the module `samples/networking`. It has no sockets. `Request` holds only a URL, and `Response` holds only a body.
+
+An interceptor gets a chain. A chain holds the full list of interceptors and the index of the next interceptor. `proceed()` makes a new chain with the index plus 1 and calls the interceptor at the current index:
+
+<Snippet file="networking/src/main/kotlin/Chain.kt" region="chain" />
+
+Thus an interceptor can run code before and after the rest of the chain. It can also give the rest of the chain a different request. Two tests check the chain. The interceptors run in list order. The next interceptor gets the request that the earlier interceptor passed to `proceed()`.
+
+The network is fake. `FakeNetwork` counts each connect. `Connection` stands in for a socket after the handshakes. Its `send()` returns the path of the URL as the body:
+
+<Snippet file="networking/src/main/kotlin/NaiveClient.kt" region="network" />
+
+`NaiveClient` adds one last interceptor after the interceptors of the app. That interceptor connects to the host of the request and sends the request on the new connection:
+
+<Snippet file="networking/src/main/kotlin/NaiveClient.kt" region="client" />
+
+Three tests check the normal cases:
+
+- `execute()` returns the response of the connection.
+- An app interceptor runs before the connect. The count of connects is 0 in the interceptor and 1 after the call.
+- The last interceptor sends the request that an app interceptor passed to `proceed()`.
+
+## Where it breaks
+
+The breaking test sends three calls to the same host, one after the other. Each call ends before the next call starts:
+
+<Snippet file="networking/src/test/kotlin/NaiveClientTest.kt" region="breaks" />
+
+The test passes, so the flaw occurs. `FakeNetwork` counts 3 connects for 3 calls. After the first call, its connection to `example.com` is idle, but the next call opens a new connection. In a real client, each of these connects costs a DNS lookup, a TCP handshake and a TLS handshake[^routeselector-226][^connectplan-51].
+
+## The real thing
+
+### One call, one chain of interceptors
+
+`RealCall` is the call of OkHttp. A call runs only one time. A second `execute()` or `enqueue()` fails with "Already Executed"[^realcall-182][^realcall-195]. To run, the call builds one list of interceptors[^realcall-210]:
+
+1. The application interceptors of the client.
+2. `RetryAndFollowUpInterceptor`.
+3. `BridgeInterceptor`.
+4. `CacheInterceptor`.
+5. `ConnectInterceptor`.
+6. The network interceptors of the client. A web socket call does not add them.
+7. `CallServerInterceptor`.
+
+`RealInterceptorChain.proceed()` copies the chain with the index plus 1 and calls the interceptor at the current index[^realinterceptorchain-327]. This is the same pattern as `Chain` in the rebuild.
+
+Each built-in interceptor does one job:
+
+- `RetryAndFollowUpInterceptor` calls `proceed()` in a loop. For a redirect response, for example 301 or 302, it makes a follow-up request[^retryandfollowup-228]. After more than 20 follow-ups, it throws `ProtocolException`[^retryandfollowup-113][^retryandfollowup-355].
+- `BridgeInterceptor` changes the app request into a network request. If the request has no `Accept-Encoding` header and no `Range` header, it adds `Accept-Encoding: gzip`[^bridgeinterceptor-68]. It adds the cookies of the `CookieJar`[^bridgeinterceptor-73]. If the request has no `User-Agent` header, it adds one[^bridgeinterceptor-78].
+- `ConnectInterceptor` gets a connection for the call, opens an exchange on it, and gives the rest of the chain a copy of the chain that holds the exchange[^connectinterceptor-32].
+- `CallServerInterceptor` is the last interceptor. It writes the request to the exchange[^callserverinterceptor-29][^callserverinterceptor-45] and reads the response[^callserverinterceptor-97].
+
+The position in the list makes the difference between the two types of interceptor. An application interceptor runs one time for each call. It does not see redirects and retries, and it runs also for a response from the cache. A network interceptor runs for each intermediate response, does not run for a response from the cache, and can read the `Connection` that carries the request[^interceptors-doc]. The chain checks two rules for a network interceptor. It must keep the host and the port of the request, and it must call `proceed()` exactly one time[^realinterceptorchain-317].
+
+### Two ways to run a call
+
+`execute()` runs the chain on the thread that calls it[^realcall-182]. `enqueue()` gives an `AsyncCall` to the `Dispatcher` of the client[^realcall-195]. The `Dispatcher` runs at most 64 async calls at a time, and at most 5 for each host[^dispatcher-53][^dispatcher-73]. Its executor has no core threads, no thread limit and a keep-alive time of 60 seconds[^dispatcher-105]. `AsyncCall` gives its thread the name `OkHttp` and the redacted URL of the call. On that thread, it runs the chain and then calls `onResponse` or `onFailure`[^realcall-577]. Thus the callback of OkHttp runs on a thread of the `Dispatcher`, not on the main thread.
+
+### The pool fixes the flaw
+
+Before OkHttp connects, `RealRoutePlanner.plan()` tries these options in order[^realrouteplanner-65]:
+
+1. The connection that the call already has.
+2. A connection from the pool.
+3. A deferred plan, which an earlier connect attempt of the call left[^fastfallbackexchangefinder-99].
+4. A new connection. After the DNS lookup, the planner looks in the pool again with the IP addresses.
+
+The pool gives the call a connection only if the connection is eligible for the address of the call[^realconnectionpool-84]. A connection is eligible if it has room for one more call and the address fields other than the host are equal. If the host is also equal, the connection can carry the call[^realconnection-183]. The call limit of a new connection is 1[^realconnection-117]. Only HTTP/2 changes it, so an HTTP/1.1 connection carries one call at a time[^realconnection-175][^realconnection-334].
+
+After a new connection succeeds, `ConnectPlan.handleSuccess()` looks in the pool one more time, for an HTTP/2 connection that can carry the call. Another call can connect to the same host at the same time. If the pool has no such connection, `handleSuccess()` puts the new connection into the pool[^connectplan-565][^realrouteplanner-182]. The next call to that host gets it from the pool, as in step 2. This is the fix that the rebuild does not have.
+
+The pool also closes connections. By default, it keeps at most 5 idle connections, each for at most 5 minutes[^connectionpool-83][^connectionpool-28]. `closeConnections()` closes a connection that is idle for longer than the keep-alive time. If the pool has more idle connections than the limit, it closes the connection with the longest idle time[^realconnectionpool-190].
+
+Each `OkHttpClient` that the app builds with `OkHttpClient()`, or with `OkHttpClient.Builder()` and the default settings, has its own connection pool and its own `Dispatcher` with its own executor[^okhttpclient-591][^okhttpclient-273][^dispatcher-105]. The KDoc tells the app to make one client and use it for all calls[^okhttpclient-56]. If the app calls `newBuilder()` on a client, the new client shares the pools of that client[^okhttpclient-82]. Two clients with different pools do not share connections.
+
+<GoDeeper title="HTTP/2 and connection coalescing">
+
+An HTTP/2 connection can carry many calls at the same time. When the connection starts HTTP/2, it sets its call limit to the maximum count of concurrent streams of the default HTTP/2 settings[^realconnection-175]. When the server sends its settings, the connection takes the limit from them[^realconnection-334].
+
+An HTTP/2 connection can also carry a call to a different host. All of these conditions must be true[^realconnection-183]:
+
+- The two routes use no proxy and share an IP address.
+- The client uses the host name verifier of OkHttp, and the certificates of the connection cover the new host.
+- The certificate pins of the client match the new host.
+
+This is why `plan()` looks in the pool again after the DNS lookup. Before the lookup, the planner does not know the IP addresses of the host[^realrouteplanner-65].
+
+</GoDeeper>
+
+### DNS, TCP and TLS
+
+`RouteSelector` makes the routes of a call. If the host is an IP literal, it makes one route from the literal and does no DNS lookup[^routeselector-174]. Otherwise, it asks the `Dns` of the client. If the `Dns` gives a `LookupDnsCall`, `RouteSelector` calls `Dns.lookup()` on the current thread[^routeselector-226]. The default `Dns` of the client is `Dns.SYSTEM`[^okhttpclient-603]. `Dns.SYSTEM` asks the platform for its system DNS[^dns-291]. That DNS is `InetAddressDns`[^platform-88]. `InetAddressDns` calls `InetAddress.getAllByName()`, so the operating system resolves the host name[^inetaddressdns-24].
+
+`ConnectPlan` does the TCP handshake and then the TLS handshake[^connectplan-51]. After the TLS handshake, it checks the host name against the certificate of the server[^connectplan-365][^connectplan-371]. Then it checks the certificate pins[^connectplan-410].
+
+<GoDeeper title="fast fallback and its threads">
+
+Fast fallback is on by default[^okhttpclient-597]. With fast fallback, the work of one connect uses two threads:
+
+- The thread of the call plans each route. The plan includes the DNS lookup[^fastfallbackexchangefinder-117].
+- A `TaskRunner` thread does each TCP connect[^fastfallbackexchangefinder-139].
+- The thread of the call does the TLS handshake[^fastfallbackexchangefinder-79].
+
+If a plan fails with an exception that is not an `IOException`, `find()` throws that exception to the caller at once. It does not try the next route[^fastfallbackexchangefinder-88]. "Try it" uses this: the exception of the main thread policy goes to the code that called `execute()`.
+
+</GoDeeper>
+
+### Retrofit on top of OkHttp
+
+`Retrofit.create()` returns a `java.lang.reflect.Proxy` for the service interface. For each method call, the proxy loads a `ServiceMethod` and calls it[^retrofit-157]. Retrofit keeps the `ServiceMethod` of each `Method` in a map. A later call of the same method uses the stored `ServiceMethod`[^retrofit-214]. To make a `ServiceMethod`, Retrofit first parses the annotations of the method into a `RequestFactory`. Then it makes an `HttpServiceMethod`[^servicemethod-25]. `RequestFactory` reads the HTTP method from annotations such as `@GET` and `@POST`[^requestfactory-235]. For each call, `RequestFactory.create()` makes the `okhttp3.Request`[^requestfactory-98]. The Retrofit `Call` asks the `Call.Factory` for one `okhttp3.Call` with that request[^okhttpcall-210]. If the app gives Retrofit no `Call.Factory`, Retrofit makes a new `OkHttpClient`[^retrofit-674]. So the chain of the last sections runs.
+
+Retrofit also decides on which thread the result goes to the app:
+
+- On Android (VM name `Dalvik`), the default callback executor is `AndroidMainExecutor`[^retrofit-platform-29]. It posts each callback to a `Handler` of the main `Looper`[^androidmainexecutor-23].
+- If a method returns `Call`, Retrofit wraps the call in `ExecutorCallbackCall`[^defaultcalladapterfactory-47]. Its `onResponse` and `onFailure` run on the callback executor, so on the main thread[^defaultcalladapterfactory-81].
+- Retrofit finds a `suspend` function by its last parameter. If the type of that parameter is `Continuation`, Retrofit handles the method as a `suspend` function[^requestfactory-211][^requestfactory-353]. For a `suspend` function, Retrofit adds `SkipCallbackExecutor`[^httpservicemethod-71]. With that annotation, Retrofit does not wrap the call[^defaultcalladapterfactory-47].
+- For a `suspend` function that returns a non-null body, Retrofit calls `await()`[^httpservicemethod-100][^httpservicemethod-246]. `await()` suspends the coroutine and calls `enqueue()`. If the app cancels the coroutine, `await()` cancels the call. If the response code is not 2xx, the coroutine resumes with `HttpException`[^kotlinextensions-31].
+
+Thus a `suspend` function of Retrofit resumes from the OkHttp thread, not through the main `Looper`. The `CoroutineDispatcher` of the coroutine then decides on which thread the coroutine continues. The [coroutines chapter](/concurrency/coroutines/) shows how a dispatcher resumes a coroutine.
+
+### Two platform rules under OkHttp
+
+The platform gives an app with the `INTERNET` permission the group ID `inet`[^platform-xml-59]. The flavor of "Try it" asks for this permission.
+
+The first rule is about the main thread. When the app process binds, `ActivityThread` calls `StrictMode.initThreadDefaults()`[^activitythread-8132]. If the app targets Honeycomb or higher, the thread policy detects network access, with the penalty "death on network"[^strictmode-1592]. Then each network access on the main thread throws `NetworkOnMainThreadException`[^strictmode-1844]. The [threads-and-anr chapter](/concurrency/threads-and-anr/) shows why the main thread must not wait. An OkHttp `execute()` on the main thread throws at the DNS lookup, before OkHttp connects. "Try it" shows the stack.
+
+<GoDeeper title="where libcore checks the thread policy">
+
+`Libcore.os` is a `BlockGuardOs`[^libcore-39]. Its TCP `connect()` calls the `onNetwork()` hook of the thread policy before the system call[^blockguardos-150]. The DNS lookup has its own hook. `Inet6AddressImpl.lookupHostByName()` calls `onNetwork()` before it reads the address cache, and then calls `android_getaddrinfo`[^inet6addressimpl-113]. So the lookup throws on the main thread also if the cache has the host name.
+
+</GoDeeper>
+
+The second rule is about cleartext. When the app process binds, `ActivityThread` installs the Network Security Config provider[^activitythread-8211]. For a cleartext route, `RealRoutePlanner` asks the platform of OkHttp if the Network Security Config permits cleartext to the host. If not, it throws `UnknownServiceException`[^realrouteplanner-217]. On Android, OkHttp picks `Android10Platform` first[^platformregistry-28]. It supports API level 29 and higher[^android10platform-147]. `Android10Platform` asks `android.security.NetworkSecurityPolicy`[^android10platform-128]. The policy gives the cleartext rule of the process for a host[^networksecuritypolicy-80]. The platform cannot enforce the rule in the `Socket` API, because a socket does not know if its traffic is cleartext. So the platform asks third-party libraries to honor the rule, and OkHttp does[^networksecuritypolicy-55].
+
+If the app has no Network Security Config file, the default config takes its cleartext value from the `usesCleartextTraffic` flag of the app[^manifestconfigsource-112]. If the app targets API level 28 or higher, cleartext is off by default[^security-config-cleartext]. To permit cleartext to a domain, add a Network Security Config file with `cleartextTrafficPermitted="true"` for that domain[^security-config-cleartext].
+
+<GoDeeper title="the default Network Security Config">
+
+`NetworkSecurityConfig.getDefaultBuilder()` permits cleartext only if the app targets API level 27 or lower and is not an instant app[^networksecurityconfig-266]. But `ManifestConfigSource` sets the cleartext value of the default config again, from the `usesCleartextTraffic` flag[^manifestconfigsource-130]. For an instant app, the value is false[^manifestconfigsource-112].
+
+Android 17 has the compat change `DEPRECATE_USES_CLEARTEXT_TRAFFIC`. If this change and the aconfig flag `deprecateUsesCleartextTraffic2` are both on, the value is false also if the app sets `usesCleartextTraffic` to true. The compat change is off by default[^manifestconfigsource-50][^manifestconfigsource-112].
+
+</GoDeeper>
+
+Since Android 10, all apps: the platform turns on TLS 1.3 by default for all TLS connections[^android-10-tls13]. TLS connections do not trust certificates that use the SHA-1 hash algorithm[^android-10-sha1].
+
+Since Android 15, all apps: if an app starts a network request outside a valid process lifecycle, the request gets an exception, typically `UnknownHostException` or another socket `IOException`[^android-15-background-network].
+
+Since Android 15, apps that target Android 15: the platform does not permit TLS 1.0 and TLS 1.1[^android-15-tls].
+
+Since Android 17, apps that target Android 17: the platform uses Encrypted Client Hello (ECH) for TLS connections, if the networking library, for example OkHttp, supports ECH and the server supports ECH[^android-17-ech]. In OkHttp 5.5.1, a client with the default `Dns` gives the platform no ECH config[^routeselector-226][^dns-291][^platform-88][^dns-54]. The Go deeper box below shows why, and the `Dns` that can give one. To connect to devices on the local network, the app needs the `ACCESS_LOCAL_NETWORK` runtime permission or a system device picker[^android-17-local-network]. Certificate Transparency is on by default[^android-17-ct].
+
+<GoDeeper title="ECH in OkHttp 5.5.1">
+
+`Android10Platform` configures TLS through a list of socket adapters. The first adapter is the Android 17 adapter[^android10platform-54]. It supports API level 37 and higher[^android17socketadapter-104]. If the route has an ECH config list, the adapter gives it to the platform TLS socket[^android17socketadapter-79].
+
+The ECH config list comes from the DNS. If the `Dns` of the client gives a DNS call that is not a `LookupDnsCall`, `RouteSelector` reads the records of that call. For a route with no proxy, it takes the ECH config list from the service metadata of the host[^routeselector-238]. For a `LookupDnsCall`, it makes each route from an IP address only[^routeselector-226]. `Dns.SYSTEM` gives the DNS call of `InetAddressDns`[^dns-291][^platform-88], and that DNS call is a `LookupDnsCall`[^dns-54]. So a client with the default DNS sends no ECH config.
+
+`AndroidDns` can ask for the HTTPS records of a host. The main use of these records is ECH. `AndroidDns` asks for them in `newCall()`, on API level 37 and higher, if the domain encryption mode of the host is enabled or opportunistic[^androiddns-96][^androiddns-121]. Its `lookup()` does not ask for them[^androiddns-96].
+
+</GoDeeper>
+
+## Mental model
+
+A Retrofit method call is a proxy call. Retrofit parses each method and keeps the result. It makes one OkHttp call for each method call. OkHttp runs one list of interceptors on that call. Each interceptor before `CallServerInterceptor` can call `proceed()`, and then the next interceptor runs. `ConnectInterceptor` gets a connection. It first tries the connection of the call, and then the pool of the client. If the pool has no eligible connection, OkHttp does a DNS lookup, a TCP handshake and a TLS handshake. Then it puts the new connection into the pool for the next call. `CallServerInterceptor` writes the request and reads the response. Under OkHttp, the platform stops a DNS lookup or a connect on the main thread, and OkHttp refuses cleartext that the Network Security Config does not permit. An `enqueue()` callback of OkHttp runs on a thread of the `Dispatcher`. A `Call` callback of Retrofit runs on the main thread. A `suspend` function of Retrofit resumes from the OkHttp thread.
+
+```mermaid
+flowchart TD
+  app["App calls a Retrofit method"] --> proxy["Proxy: ServiceMethod makes an okhttp3.Request"]
+  proxy --> call["RealCall: execute() or enqueue()"]
+  call --> chain["App interceptors, RetryAndFollowUp, Bridge, Cache"]
+  chain --> connect["ConnectInterceptor"]
+  connect --> pool{"Eligible connection in the pool?"}
+  pool -- "yes" --> server["Network interceptors, CallServerInterceptor"]
+  pool -- "no" --> dns["DNS lookup: StrictMode checks the thread"]
+  dns --> tcp["TCP handshake, then TLS handshake"]
+  tcp --> put["Put the new connection into the pool"]
+  put --> server
+  server --> result["Response goes back up the chain to the app"]
+```
+
+## Try it
+
+### 1. Add a pool to the rebuild
+
+Change `connect()` in `NaiveClient` so that it uses a connection again. Keep a map from a key to a `Connection`. Make the key from the scheme, the host and the port of the URL. If the map has a connection for the key, return it. If not, connect through `FakeNetwork` and put the new connection into the map.
+
+Then add a test in a new file in `samples/networking/src/test/kotlin/`. Send three calls to `https://example.com/a`, `/b` and `/c` through one `NaiveClient`. Assert that `connectCount` is 1. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :networking:test
+```
+
+Your test passes. The breaking test fails, because the flaw is gone. The other tests pass, because a pool does not change the order of the interceptors or the request that the last interceptor sends. The Gradle output includes these lines:
+
+```
+NaiveClientTest > naiveClient_opensNewConnection_forEachCallToSameHost() FAILED
+    org.opentest4j.AssertionFailedError at NaiveClientTest.kt:43
+
+7 tests completed, 1 failed
+```
+
+### 2. Call OkHttp on the main thread
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `networking` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installNetworkingRelease
+```
+
+This flavor adds OkHttp 5.5.1 and the `INTERNET` permission to the launch app. Its `NetworkingActivity` reads the extra `mode`. For `main`, it calls `execute()` for `https://example.com/` on the main thread. Clear the log, start the Activity, and read the crash log:
+
+```sh
+adb logcat -c
+```
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.networking/io.github.imgurpreetsk.afp.launchapp.NetworkingActivity --es mode main
+```
+
+```sh
+adb logcat -d -b crash
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+… E AndroidRuntime: FATAL EXCEPTION: main
+…
+… E AndroidRuntime: java.lang.RuntimeException: Unable to start activity …
+…
+… E AndroidRuntime: Caused by: android.os.NetworkOnMainThreadException
+… E AndroidRuntime: 	at android.os.StrictMode$AndroidBlockGuardPolicy.onNetwork(StrictMode.java:…)
+… E AndroidRuntime: 	at java.net.Inet6AddressImpl.lookupHostByName(Inet6AddressImpl.java:…)
+… E AndroidRuntime: 	at java.net.Inet6AddressImpl.lookupAllHostAddr(Inet6AddressImpl.java:…)
+…
+… E AndroidRuntime: 	at java.net.InetAddress.getAllByName(InetAddress.java:…)
+… E AndroidRuntime: 	at okhttp3.internal.dns.InetAddressDns.lookup(InetAddressDns.kt:…)
+…
+… E AndroidRuntime: 	at okhttp3.internal.connection.RouteSelector.…
+…
+… E AndroidRuntime: 	at okhttp3.internal.connection.RealCall.execute(RealCall.kt:…)
+… E AndroidRuntime: 	at io.github.imgurpreetsk.afp.launchapp.NetworkingActivity.onCreate(NetworkingActivity.java:…)
+…
+```
+
+Read the `Caused by` stack from the bottom to the top:
+
+- `onCreate` calls `RealCall.execute()` on the main thread[^realcall-182].
+- `RouteSelector` asks the DNS of the client for the addresses of `example.com`[^routeselector-226]. The default DNS calls `InetAddress.getAllByName()`[^inetaddressdns-24].
+- `Inet6AddressImpl.lookupHostByName()` calls the `onNetwork()` hook of the thread policy[^inet6addressimpl-113].
+- The policy of the main thread has the penalty "death on network", so `onNetwork()` throws `NetworkOnMainThreadException`[^strictmode-1844][^strictmode-1592].
+
+The exception is not an `IOException`, so OkHttp throws it to `execute()` and does not try another route[^fastfallbackexchangefinder-117][^fastfallbackexchangefinder-88]. The exception leaves `onCreate`. `ActivityThread` puts it into a `RuntimeException` with the text "Unable to start activity"[^activitythread-4573]. The platform stops the call at the DNS lookup. No TCP connect starts.
+
+### 3. Send a cleartext request
+
+For `cleartext`, `NetworkingActivity` calls `enqueue()` for `http://1.1.1.1/`. In `onFailure`, it logs the name of the current thread and the exception with the tag `Networking`. Clear the log, start the Activity, and read the lines of the tag:
+
+```sh
+adb logcat -c
+```
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.networking/io.github.imgurpreetsk.afp.launchapp.NetworkingActivity --es mode cleartext
+```
+
+```sh
+adb logcat -d -s Networking
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+… I Networking: onFailure on OkHttp …: java.net.UnknownServiceException: CLEARTEXT communication to 1.1.1.1 not permitted by network security policy
+```
+
+- The thread name starts with `OkHttp`, not `main`. `AsyncCall` runs the chain and calls `onFailure` on a thread of the `Dispatcher`[^realcall-577].
+- The host is an IP literal, so OkHttp does no DNS lookup[^routeselector-174].
+- `RealRoutePlanner` asks `NetworkSecurityPolicy` and throws `UnknownServiceException` before it connects[^realrouteplanner-217][^android10platform-128].
+- The flavor has no Network Security Config file, so the default config takes its cleartext value from the `usesCleartextTraffic` flag[^manifestconfigsource-112]. The flavor sets no `usesCleartextTraffic` attribute and targets API level 37. For an app that targets API level 28 or higher, cleartext is off by default[^security-config-cleartext].
+
+[^routeselector-226]: RouteSelector.kt, lines 226–228: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L226-L228)
+[^connectplan-51]: ConnectPlan.kt, lines 51–57: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L51-L57)
+[^okhttpclient-56]: OkHttpClient.kt, lines 56–61: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L56-L61)
+[^realcall-210]: RealCall.kt, lines 210–221: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L210-L221](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L210-L221)
+[^retrofit-157]: Retrofit.java, lines 157–179: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L157-L179](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L157-L179)
+[^okhttpcall-210]: OkHttpCall.java, lines 210–211: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/OkHttpCall.java#L210-L211](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/OkHttpCall.java#L210-L211)
+[^activitythread-8132]: ActivityThread.java, line 8132: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8132](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8132)
+[^strictmode-1592]: StrictMode.java, lines 1592–1601: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1592](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1592)
+[^security-config-cleartext]: Network security configuration, "Cleartext traffic": [https://developer.android.com/privacy-and-security/security-config#CleartextTraffic](https://developer.android.com/privacy-and-security/security-config#CleartextTraffic)
+[^realcall-182]: RealCall.kt, lines 182–193: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L182-L193](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L182-L193)
+[^realcall-195]: RealCall.kt, lines 195–200: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L195-L200](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L195-L200)
+[^realinterceptorchain-327]: RealInterceptorChain.kt, lines 327–334: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt#L327-L334](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt#L327-L334)
+[^retryandfollowup-228]: RetryAndFollowUpInterceptor.kt, lines 228–229: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt#L228-L229](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt#L228-L229)
+[^retryandfollowup-113]: RetryAndFollowUpInterceptor.kt, lines 113–115: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt#L113-L115](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt#L113-L115)
+[^retryandfollowup-355]: RetryAndFollowUpInterceptor.kt, line 355: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt#L355](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt#L355)
+[^bridgeinterceptor-68]: BridgeInterceptor.kt, lines 68–70: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt#L68-L70](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt#L68-L70)
+[^bridgeinterceptor-73]: BridgeInterceptor.kt, lines 73–76: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt#L73-L76](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt#L73-L76)
+[^bridgeinterceptor-78]: BridgeInterceptor.kt, lines 78–79: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt#L78-L79](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt#L78-L79)
+[^connectinterceptor-32]: ConnectInterceptor.kt, lines 32–34: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectInterceptor.kt#L32-L34](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectInterceptor.kt#L32-L34)
+[^callserverinterceptor-29]: CallServerInterceptor.kt, lines 29–30: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt#L29-L30](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt#L29-L30)
+[^callserverinterceptor-45]: CallServerInterceptor.kt, line 45: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt#L45](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt#L45)
+[^callserverinterceptor-97]: CallServerInterceptor.kt, line 97: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt#L97](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt#L97)
+[^interceptors-doc]: interceptors.md, "Choosing between application and network interceptors": [https://github.com/square/okhttp/blob/parent-5.5.1/docs/features/interceptors.md#choosing-between-application-and-network-interceptors](https://github.com/square/okhttp/blob/parent-5.5.1/docs/features/interceptors.md#choosing-between-application-and-network-interceptors)
+[^realinterceptorchain-317]: RealInterceptorChain.kt, lines 317–324: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt#L317-L324](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt#L317-L324)
+[^dispatcher-53]: Dispatcher.kt, line 53: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L53](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L53)
+[^dispatcher-73]: Dispatcher.kt, line 73: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L73](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L73)
+[^dispatcher-105]: Dispatcher.kt, lines 105–112: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L105-L112](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt#L105-L112)
+[^realcall-577]: RealCall.kt, lines 577–590: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L577-L590](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L577-L590)
+[^realrouteplanner-65]: RealRoutePlanner.kt, lines 65–85: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L65-L85](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L65-L85)
+[^fastfallbackexchangefinder-99]: FastFallbackExchangeFinder.kt, lines 99–103: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L99-L103](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L99-L103)
+[^realconnectionpool-84]: RealConnectionPool.kt, lines 84–110: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L84-L110](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L84-L110)
+[^realconnection-183]: RealConnection.kt, lines 183–227: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L183-L227](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L183-L227)
+[^realconnection-117]: RealConnection.kt, line 117: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L117](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L117)
+[^realconnection-175]: RealConnection.kt, line 175: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L175](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L175)
+[^realconnection-334]: RealConnection.kt, lines 334–342: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L334-L342](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt#L334-L342)
+[^connectplan-565]: ConnectPlan.kt, lines 565–584: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L565-L584](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L565-L584)
+[^realrouteplanner-182]: RealRoutePlanner.kt, lines 182–195: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L182-L195](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L182-L195)
+[^connectionpool-83]: ConnectionPool.kt, line 83: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L83](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L83)
+[^connectionpool-28]: ConnectionPool.kt, lines 28–35: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L28-L35](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/ConnectionPool.kt#L28-L35)
+[^realconnectionpool-190]: RealConnectionPool.kt, lines 190–261: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L190-L261](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt#L190-L261)
+[^okhttpclient-591]: OkHttpClient.kt, lines 591–592: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L591-L592](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L591-L592)
+[^okhttpclient-273]: OkHttpClient.kt, lines 273–277: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L273-L277](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L273-L277)
+[^okhttpclient-82]: OkHttpClient.kt, lines 82–83: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L82-L83](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L82-L83)
+[^routeselector-174]: RouteSelector.kt, lines 174–182: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L174-L182](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L174-L182)
+[^okhttpclient-603]: OkHttpClient.kt, line 603: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L603](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L603)
+[^dns-291]: Dns.kt, lines 291–295: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L291-L295](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L291-L295)
+[^platform-88]: Platform.kt, lines 88–90: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/platform/Platform.kt#L88-L90](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/platform/Platform.kt#L88-L90)
+[^inetaddressdns-24]: InetAddressDns.kt, lines 24–31: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/dns/InetAddressDns.kt#L24-L31](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/dns/InetAddressDns.kt#L24-L31)
+[^connectplan-365]: ConnectPlan.kt, line 365: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L365](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L365)
+[^connectplan-371]: ConnectPlan.kt, line 371: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L371](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L371)
+[^connectplan-410]: ConnectPlan.kt, line 410: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L410](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt#L410)
+[^okhttpclient-597]: OkHttpClient.kt, line 597: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L597](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt#L597)
+[^fastfallbackexchangefinder-117]: FastFallbackExchangeFinder.kt, lines 117–126: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L117-L126](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L117-L126)
+[^fastfallbackexchangefinder-139]: FastFallbackExchangeFinder.kt, lines 139–150: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L139-L150](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L139-L150)
+[^fastfallbackexchangefinder-79]: FastFallbackExchangeFinder.kt, lines 79–81: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L79-L81](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L79-L81)
+[^fastfallbackexchangefinder-88]: FastFallbackExchangeFinder.kt, lines 88–90: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L88-L90](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/FastFallbackExchangeFinder.kt#L88-L90)
+[^retrofit-214]: Retrofit.java, lines 214–243: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L214-L243](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L214-L243)
+[^servicemethod-25]: ServiceMethod.java, lines 25–39: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/ServiceMethod.java#L25-L39](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/ServiceMethod.java#L25-L39)
+[^requestfactory-235]: RequestFactory.java, lines 235–242: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L235-L242](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L235-L242)
+[^requestfactory-98]: RequestFactory.java, line 98: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L98](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L98)
+[^retrofit-674]: Retrofit.java, lines 674–677: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L674-L677](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Retrofit.java#L674-L677)
+[^retrofit-platform-29]: Platform.java, lines 29–31: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Platform.java#L29-L31](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/Platform.java#L29-L31)
+[^androidmainexecutor-23]: AndroidMainExecutor.java, lines 23–27: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/AndroidMainExecutor.java#L23-L27](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/AndroidMainExecutor.java#L23-L27)
+[^defaultcalladapterfactory-47]: DefaultCallAdapterFactory.java, lines 47–60: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/DefaultCallAdapterFactory.java#L47-L60](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/DefaultCallAdapterFactory.java#L47-L60)
+[^defaultcalladapterfactory-81]: DefaultCallAdapterFactory.java, lines 81–96: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/DefaultCallAdapterFactory.java#L81-L96](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/DefaultCallAdapterFactory.java#L81-L96)
+[^requestfactory-211]: RequestFactory.java, lines 211–213: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L211-L213](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L211-L213)
+[^requestfactory-353]: RequestFactory.java, lines 353–354: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L353-L354](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/RequestFactory.java#L353-L354)
+[^httpservicemethod-71]: HttpServiceMethod.java, lines 71–72: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java#L71-L72](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java#L71-L72)
+[^httpservicemethod-100]: HttpServiceMethod.java, lines 100–119: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java#L100-L119](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java#L100-L119)
+[^httpservicemethod-246]: HttpServiceMethod.java, lines 246–253: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java#L246-L253](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/HttpServiceMethod.java#L246-L253)
+[^kotlinextensions-31]: KotlinExtensions.kt, lines 31–60: [https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/KotlinExtensions.kt#L31-L60](https://github.com/square/retrofit/blob/3.0.0/retrofit/src/main/java/retrofit2/KotlinExtensions.kt#L31-L60)
+[^platform-xml-59]: platform.xml, lines 59–60: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/data/etc/platform.xml#59](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/data/etc/platform.xml#59)
+[^strictmode-1844]: StrictMode.java, lines 1844–1850: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1844](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1844)
+[^libcore-39]: Libcore.java, line 39: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/io/Libcore.java#39](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/io/Libcore.java#39)
+[^blockguardos-150]: BlockGuardOs.java, lines 150–158: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/io/BlockGuardOs.java#150](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/luni/src/main/java/libcore/io/BlockGuardOs.java#150)
+[^inet6addressimpl-113]: Inet6AddressImpl.java, lines 113–135: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/net/Inet6AddressImpl.java#113](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/net/Inet6AddressImpl.java#113)
+[^activitythread-8211]: ActivityThread.java, lines 8211–8212: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8211](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8211)
+[^realrouteplanner-217]: RealRoutePlanner.kt, lines 217–226: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L217-L226](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt#L217-L226)
+[^platformregistry-28]: PlatformRegistry.kt, lines 28–29: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/PlatformRegistry.kt#L28-L29](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/PlatformRegistry.kt#L28-L29)
+[^android10platform-147]: Android10Platform.kt, lines 147–149: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt#L147-L149](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt#L147-L149)
+[^android10platform-128]: Android10Platform.kt, lines 128–129: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt#L128-L129](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt#L128-L129)
+[^networksecuritypolicy-80]: NetworkSecurityPolicy.java, lines 74–83: [https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/NetworkSecurityPolicy.java#74](https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/NetworkSecurityPolicy.java#74)
+[^networksecuritypolicy-55]: NetworkSecurityPolicy.java, lines 55–65: [https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/NetworkSecurityPolicy.java#55](https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/NetworkSecurityPolicy.java#55)
+[^manifestconfigsource-112]: ManifestConfigSource.java, lines 112–119: [https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java#112](https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java#112)
+[^networksecurityconfig-266]: NetworkSecurityConfig.java, lines 266–275: [https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/NetworkSecurityConfig.java#266](https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/NetworkSecurityConfig.java#266)
+[^manifestconfigsource-130]: ManifestConfigSource.java, lines 130–133: [https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java#130](https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java#130)
+[^manifestconfigsource-50]: ManifestConfigSource.java, lines 46–52: [https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java#46](https://android.googlesource.com/platform/external/conscrypt/+/refs/tags/android-17.0.0_r1/nsc/src/android/security/net/config/ManifestConfigSource.java#46)
+[^android-10-tls13]: Android 10 behavior changes, "TLS 1.3 enabled by default": [https://developer.android.com/about/versions/10/behavior-changes-all#tls-1.3](https://developer.android.com/about/versions/10/behavior-changes-all#tls-1.3)
+[^android-10-sha1]: Android 10 behavior changes, "Certificates signed with SHA-1 aren't trusted in TLS": [https://developer.android.com/about/versions/10/behavior-changes-all#sha1-not-trusted](https://developer.android.com/about/versions/10/behavior-changes-all#sha1-not-trusted)
+[^android-15-background-network]: Android 15 behavior changes, "Background network access restrictions": [https://developer.android.com/about/versions/15/behavior-changes-all#background-network-access](https://developer.android.com/about/versions/15/behavior-changes-all#background-network-access)
+[^android-15-tls]: Android 15 behavior changes for apps that target Android 15, "Restricted TLS versions": [https://developer.android.com/about/versions/15/behavior-changes-15#restricted-tls-versions](https://developer.android.com/about/versions/15/behavior-changes-15#restricted-tls-versions)
+[^android-17-ech]: Android 17 behavior changes, "ECH (Encrypted Client Hello) enabled": [https://developer.android.com/about/versions/17/behavior-changes-17#ech-by-default](https://developer.android.com/about/versions/17/behavior-changes-17#ech-by-default)
+[^android-17-local-network]: Android 17 behavior changes, "Local network permission required for apps targeting Android 17": [https://developer.android.com/about/versions/17/behavior-changes-17#local-network-protection-permission](https://developer.android.com/about/versions/17/behavior-changes-17#local-network-protection-permission)
+[^android-17-ct]: Android 17 behavior changes, "Enable CT by default": [https://developer.android.com/about/versions/17/behavior-changes-17#ct-default](https://developer.android.com/about/versions/17/behavior-changes-17#ct-default)
+[^android10platform-54]: Android10Platform.kt, lines 54–57: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt#L54-L57](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt#L54-L57)
+[^android17socketadapter-104]: Android17SocketAdapter.kt, line 104: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/Android17SocketAdapter.kt#L104](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/Android17SocketAdapter.kt#L104)
+[^android17socketadapter-79]: Android17SocketAdapter.kt, lines 79–94: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/Android17SocketAdapter.kt#L79-L94](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/Android17SocketAdapter.kt#L79-L94)
+[^routeselector-238]: RouteSelector.kt, lines 238–259: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L238-L259](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt#L238-L259)
+[^dns-54]: Dns.kt, line 54: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L54](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt#L54)
+[^androiddns-96]: AndroidDns.kt, lines 96–106: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L96-L106](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L96-L106)
+[^androiddns-121]: AndroidDns.kt, lines 121–136: [https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L121-L136](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/androidMain/kotlin/okhttp3/android/AndroidDns.kt#L121-L136)
+[^activitythread-4573]: ActivityThread.java, lines 4573–4577: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4573](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4573)
