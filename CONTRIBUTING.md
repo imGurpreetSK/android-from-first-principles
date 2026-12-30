@@ -65,7 +65,7 @@ Obey the rules in [AGENTS.md](AGENTS.md). The main rules are:
 Before each commit, run these commands. If a command fails, do not commit.
 
 - Site: Run `npm ci`, `npm run build`, `npm test` and `npm run check` in `site/`. It needs Node 24. If the commit adds or changes `sources` in a chapter, also run `node scripts/github-tags.ts` in `site/`. This command needs the network.
-- Samples: Run `samples/gradlew -p samples build` from the repo root. It builds `samples/` and runs all its tests. It needs JDK 17 or later and the Android SDK. Before you run it, set the `ANDROID_HOME` environment variable to the Android SDK directory.
+- Samples: Run `samples/gradlew -p samples build` from the repo root. It builds `samples/` and runs all its tests. It needs JDK 17 or later and the Android SDK. Before you run it, set the `ANDROID_HOME` environment variable to the Android SDK directory. Then run `samples/gradlew -p samples :launch-app:assembleRelease` in a separate Gradle call. In the `build` call, Gradle skips the release lint check of the launch app, because that call also runs `lint`. The `lint` task checks only `launchPathDebug`.
 
 ## Licenses
 

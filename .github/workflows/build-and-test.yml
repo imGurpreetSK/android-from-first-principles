@@ -60,3 +60,5 @@ jobs:
             samples/**/gradle-wrapper.properties
             samples/gradle/libs.versions.toml
       - run: samples/gradlew -p samples build
+      # In the build step, Gradle skips the release lint check of the launch app, because that Gradle call also runs lint. The lint task checks only launchPathDebug. This step runs the check.
+      - run: samples/gradlew -p samples :launch-app:assembleRelease
