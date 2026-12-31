@@ -64,7 +64,7 @@ import GoDeeper from '../../../components/GoDeeper.astro';
 
 ## The problem
 
-A launch is a cold start, a warm start or a hot start. In a cold start, the system creates the app process, and the app starts from scratch. A cold start has the most work, and Google tells you to optimize for it[^launch-time-states][^launch-time-cold]. The time to the first frame is the time to initial display (TTID). The [first-frame chapter](/launch-path/first-frame/) follows a cold start to that frame. If the app calls `reportFullyDrawn`, the system also reports the time to full display (TTFD)[^launch-time-ttfd].
+A launch is a cold start, a warm start or a hot start. In a cold start, the system creates the app process, and the app starts from scratch. A cold start has the most work, and Google tells you to optimize for it[^launch-time-states][^launch-time-cold]. The time to the first frame is the time to initial display (TTID)[^launch-time-states]. The [first-frame chapter](/launch-path/first-frame/) follows a cold start to that frame. If the app calls `reportFullyDrawn`, the system also reports the time to full display (TTFD)[^launch-time-ttfd].
 
 The APK holds the code of the app as DEX bytecode, as the [APK chapter](/launch-path/apk/) shows. ART can run a method in three states: in the interpreter, as JIT code or as AOT code[^jit-workflow]. dex2oat makes AOT code from the APK, before the app runs. The JIT makes JIT code while the app runs[^configure-how-art-works].
 
