@@ -214,6 +214,23 @@ The rates of Android vitals can differ from the rates of a crash reporter in the
 
 A crash is user-perceived if the app shows an activity or runs a foreground service at that time[^vitals-crash]. Only ANRs of the type "Input dispatching timed out" are user-perceived[^vitals-anr]. The [threads-and-anr chapter](/concurrency/threads-and-anr/) shows input dispatch ANRs.
 
+## Mental model
+
+A crash reporter inside the app sees only the deaths that run its code. On an uncaught exception, `LoggingHandler` writes the crash to the crash buffer, and then the default handler runs. A reporter can replace the default handler, write its own record and call the old handler. `KillApplicationHandler` sends a `CrashInfo` to `system_server` and kills the process. `system_server` adds the crash to DropBox and gives the reason to `AppExitInfoTracker`. A kill by lmkd or after an ANR runs no code of the app, but `system_server` still learns of each death: from its own kill decision, from the kill report of lmkd, from the exit status that zygote sends and from the Binder death of the process. The tracker merges these inputs into one `ApplicationExitInfo` record. It adds the state summary of the dead process and the ANR trace or the tombstone, and it keeps the records in a file. The next process of the app reads the records with `getHistoricalProcessExitReasons`. Android vitals counts the same failures from the system side, for the users who share data.
+
+```mermaid
+flowchart LR
+  ex["Uncaught exception"] --> lh["LoggingHandler writes the crash buffer"]
+  lh --> rep["Handler of a crash reporter, if the app has one"]
+  rep --> kah["KillApplicationHandler"]
+  kah -->|handleApplicationCrash| ss["system_server"]
+  ss --> db["DropBox: data_app_crash"]
+  ss --> tr["AppExitInfoTracker"]
+  other["Kill decision, lmkd report, zygote exit status, Binder death"] --> tr
+  tr --> file["procexitinfo file"]
+  tr -->|getHistoricalProcessExitReasons| next["Next process of the app"]
+```
+
 [^crash]: Crashes: [https://developer.android.com/topic/performance/issues/crash](https://developer.android.com/topic/performance/issues/crash)
 [^vitals]: Android vitals: [https://developer.android.com/google/play/vitals](https://developer.android.com/google/play/vitals)
 [^vitals-thresholds]: Android vitals, "What are the bad behavior thresholds?": [https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds](https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds)
