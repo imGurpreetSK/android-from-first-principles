@@ -227,6 +227,20 @@ Shark finds the shortest path from a GC root to each leaked object[^pathfinder-2
 
 </GoDeeper>
 
+## Mental model
+
+A leak is a path of strong references from a GC root to an object that the app no longer needs. ART frees unreachable objects in a GC, and the app does not control when a GC runs. Thus a leak check after the destroy must let a GC run first. Until a GC clears it, a weak reference to an unreachable activity still returns the activity. After the GC, the `ReferenceQueueDaemon` thread puts the cleared reference in its queue. The naive watcher checks at once, so it reports the old activity of each configuration change as a leak. StrictMode counts, runs a GC and counts again. `dumpsys meminfo` runs a GC before it counts. LeakCanary waits 5 seconds, polls its queue, runs a GC and counts again. Then it dumps the heap, and Shark finds the path from the GC root to the leaked object.
+
+```mermaid
+flowchart LR
+  destroy["Destroy of the activity"] --> ref["Weak reference with a queue"]
+  ref --> gc["GC: ART frees what no GC root reaches"]
+  gc -->|"freed"| queue["Reference in the queue: no leak"]
+  gc -->|"still reachable"| retained["Reference still set: retained"]
+  retained --> dump["Heap dump"]
+  dump --> trace["Path from a GC root: the leak trace"]
+```
+
 [^memory-overview-gc]: Overview of memory management, "Garbage collection": [https://developer.android.com/topic/performance/memory-overview#gc](https://developer.android.com/topic/performance/memory-overview#gc)
 [^memory-overview]: Overview of memory management: [https://developer.android.com/topic/performance/memory-overview](https://developer.android.com/topic/performance/memory-overview)
 [^package-info-105]: package-info.java, lines 105–108: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105)
