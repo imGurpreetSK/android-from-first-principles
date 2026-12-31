@@ -136,7 +136,7 @@ From this thread, the test uses calls that block:
 - `runOnMainSync` posts a `Runnable` to the main thread and waits until the `Runnable` ends[^instrumentation-490].
 - `waitForIdleSync` waits until the main queue is idle one time, as "Where it breaks" shows[^instrumentation-473].
 
-`finish()` ends the run. Its Javadoc says that the call makes the app process exit[^instrumentation-289]. In AMS, `finishInstrumentationLocked` reports the results to the watcher[^ams-15731]. If the run does not have `--no-restart`, AMS also force-stops the package with the reason "finished inst"[^ams-15775]. For each force stop, AMS logs `Force stopping <package> appid=<app ID> user=<user ID>: <reason>`[^ams-5010]. Prompt 3 of "Try it" shows the two lines of one run.
+`finish()` ends the run. Its Javadoc says that the call makes the app process exit[^instrumentation-289]. In AMS, `finishInstrumentationLocked` reports the results to the watcher[^ams-15731]. If the run does not have `--no-restart`, AMS also force-stops the package with the reason "finished inst"[^ams-15775]. The force stop kills the processes of the package[^ams-5032]. For each force stop, AMS logs `Force stopping <package> appid=<app ID> user=<user ID>: <reason>`[^ams-5010]. Prompt 3 of "Try it" shows the two lines of one run.
 
 <GoDeeper title="AndroidJUnitRunner and Android Test Orchestrator">
 
@@ -326,7 +326,7 @@ adb shell pidof io.github.imgurpreetsk.afp.launchapp.instrumentedTesting
 
 - The first line comes from `startInstrumentation`. AMS force-stops the app before it starts the process of the run[^ams-15456].
 - The second line comes from `finishInstrumentationLocked`, after `finish()`[^ams-15775]. The format of both lines comes from the force stop of AMS[^ams-5010].
-- `pidof` finds no process, because the process of the run exited after `finish()`[^instrumentation-289]. The next `am instrument` run starts a new process again.
+- `pidof` finds no process, because the "finished inst" force stop killed the process of the run[^ams-5032]. The next `am instrument` run starts a new process again.
 
 [^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
 [^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
@@ -367,6 +367,7 @@ adb shell pidof io.github.imgurpreetsk.afp.launchapp.instrumentedTesting
 [^instrumentation-289]: Instrumentation.java, lines 289–299: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#289](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#289)
 [^ams-15731]: ActivityManagerService.java, lines 15731–15743: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15731](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15731)
 [^ams-15775]: ActivityManagerService.java, lines 15775–15781: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15775](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15775)
+[^ams-5032]: ActivityManagerService.java, lines 5032–5038: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5032](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5032)
 [^ams-5010]: ActivityManagerService.java, lines 5010–5011: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5010](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5010)
 [^instrumented-tests-set]: Build instrumented tests, "Set up your testing environment": [https://developer.android.com/training/testing/instrumented-tests#set-testing](https://developer.android.com/training/testing/instrumented-tests#set-testing)
 [^ajr-274]: AndroidJUnitRunner.java, lines 274–275: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#274](https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#274)
