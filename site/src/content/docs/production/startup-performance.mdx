@@ -139,7 +139,7 @@ On the device, ART Service asks artd to dexopt each DEX file, and artd runs dex2
 - `speed-profile` verifies the DEX code, compiles the methods of the profile and optimizes the class loads of the classes of the profile.
 - `speed` verifies the DEX code and compiles all methods.
 
-Since Android 12, dex2oat has no `quicken` filter[^compiler-filter-12-32]. On Android 11 and lower, `quicken` verifies the DEX code and optimizes some DEX instructions for the interpreter[^configure-compiler-filters]. In the AOSP code, since Android 14, dex2oat has no `extract` filter[^compiler-filter-14-34].
+Since Android 12, the list of filters has no `quicken`[^compiler-filter-12-32]. On Android 11 and lower, `quicken` verifies the DEX code and optimizes some DEX instructions for the interpreter[^configure-compiler-filters]. In the AOSP code, since Android 14, the list of filters has no `extract`[^compiler-filter-14-34].
 
 ART Service picks the filter from the compilation reason. It reads the filter for a reason from the system property `pm.dexopt.<reason>`[^reasonmapping-175]. AOSP sets these defaults, and a device can set other values. The `install` filter is `speed-profile`, so that dexopt can use the profile of a dm file[^runtime-libart-109]:
 
