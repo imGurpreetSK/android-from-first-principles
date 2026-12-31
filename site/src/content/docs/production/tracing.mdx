@@ -192,6 +192,23 @@ A trace with the scheduler events of ftrace also has a track for each thread, wi
 
 Trace a release build. A debuggable app runs slower, by an amount that changes, so its times are not accurate[^profileable].
 
+## Mental model
+
+A trace section is two text messages, a begin and an end, in one buffer that all processes share. `android.os.Trace` writes a message only if the app tag of the process is on. `perfetto -a <app>` makes atrace write the app to the `debug.atrace.app_N` properties, and each process of that app turns on its app tag. Each message is one `write()` to `trace_marker`. The message has the process ID, but no thread ID. The ftrace event that holds the message also holds the thread ID. `traced_probes` moves the kernel buffers into the buffer of `traced`, and `traced` writes the trace file. Trace processor puts each begin and each end on the track of its thread, with one stack for each track. Thus a section nests only in the sections of its own thread. An async section uses a cookie and a process track, so it can end on a different thread.
+
+```mermaid
+flowchart LR
+  cmd["perfetto -a app"] --> props["atrace writes debug.atrace properties"]
+  props --> tag{"App tag on in this process?"}
+  call["Trace.beginSection or endSection"] --> tag
+  tag -- no --> none["No write"]
+  tag -- yes --> marker["libcutils writes a text message to trace_marker"]
+  marker --> kernel["Kernel ftrace buffer: message and thread ID"]
+  kernel --> probes["traced_probes"] --> traced["traced writes the trace file"]
+  traced --> tp["Trace processor: one stack for each thread track"]
+  tp --> slices["slice table"]
+```
+
 [^system-tracing]: Recording system traces with Perfetto: [https://perfetto.dev/docs/getting-started/system-tracing](https://perfetto.dev/docs/getting-started/system-tracing)
 [^trace-java-499]: Trace.java, lines 499–531: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499)
 [^custom-events]: Define custom events: [https://developer.android.com/topic/performance/tracing/custom-events](https://developer.android.com/topic/performance/tracing/custom-events)
