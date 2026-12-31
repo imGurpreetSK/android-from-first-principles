@@ -107,9 +107,9 @@ ART keeps the hotness count of each method in `hotness_count_`, a 16-bit field o
 `MaybeEnqueueCompilation` picks a compile kind:
 
 - If the method already has JIT code, the interpreter can stay in a loop of the method. Then the JIT queues an on-stack replacement (OSR) compile[^jit-1765].
-- If the code cache can hold profiling information for the method, the JIT queues a baseline compile. Otherwise, it queues an optimized compile[^jit-1806].
+- If the method is not native and the code cache can hold profiling information for it, the JIT queues a baseline compile, or a fast compile if ART uses its fast compiler. Otherwise, it queues an optimized compile[^jit-1806].
 - A method that ART shares in memory with other processes does not get the warm mark here[^jit-1806].
-- On arm64, the flag `fast_baseline_compiler` can turn on a fast compiler for an app that is not debuggable. ART uses it for the primary APK if the compiler filter of the APK gives no AOT code[^jit-1262][^jit-1278]. With the fast compiler, the JIT does not compile before startup completes, and `MaybeEnqueueCompilation` does not mark the method as warm[^jit-1806]. If the fast compiler cannot compile a method, the JIT compiles it with the baseline compiler and marks it as warm[^jit-709].
+- On arm64, the flag `fast_baseline_compiler` can turn on a fast compiler for an app that is not debuggable. ART uses it for the primary APK if the compiler filter of the APK gives no AOT code[^jit-1262][^jit-1278]. With the fast compiler, the JIT does not compile before startup completes, and `MaybeEnqueueCompilation` does not mark the method as warm[^jit-1806]. When the fast code of a method gets to its hotness threshold, the JIT marks the method as warm. If the method has no baseline code yet, the JIT queues a baseline compile[^jit-1495]. If the fast compiler cannot compile a method, the JIT compiles it with the baseline compiler and marks it as warm[^jit-709].
 
 </GoDeeper>
 
@@ -372,6 +372,7 @@ This prompt follows an app that Play does not install. Its first launch runs wit
 [^jit-1262]: jit.cc, lines 1262–1266: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1262](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1262)
 [^jit-1278]: jit.cc, lines 1278–1288: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1278](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1278)
 [^jit-709]: jit.cc, lines 709–720: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#709](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#709)
+[^jit-1495]: jit.cc, lines 1495–1510: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1495](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1495)
 [^profile-compilation-info-181]: profile_compilation_info.h, lines 181–186: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libprofile/profile/profile_compilation_info.h#181](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libprofile/profile/profile_compilation_info.h#181)
 [^profile-saver-166]: profile_saver.cc, lines 166–178: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/profile_saver.cc#166](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/profile_saver.cc#166)
 [^profile-saver-674]: profile_saver.cc, lines 674–679: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/profile_saver.cc#674](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/profile_saver.cc#674)
