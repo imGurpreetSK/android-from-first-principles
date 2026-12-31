@@ -266,6 +266,51 @@ flowchart TD
   run --> store
 ```
 
+## Try it
+
+### 1. Give the rebuild a record
+
+Change `NaiveBuild` so that it keeps a record of each task, as Gradle does. After a task runs, store the content hash of each input, the parameters and the content hash of each output, under the name of the task. Before a task runs, calculate the same values again and compare them with the record. If they are equal, skip the task. Do not use the mtime rule. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :gradle-build:test
+```
+
+The three breaking tests fail, because the record sees each change. The other three tests pass. The Gradle output includes these lines:
+
+```
+NaiveBuildTest > naiveBuild_skipsTask_whenParameterChanges() FAILED
+    org.opentest4j.AssertionFailedError at NaiveBuildTest.kt:54
+
+NaiveBuildTest > naiveBuild_skipsCompile_whenSourceRestoredWithOlderTimestamp() FAILED
+    org.opentest4j.AssertionFailedError at NaiveBuildTest.kt:41
+
+NaiveBuildTest > naiveBuild_keepsHandEditedOutput() FAILED
+    org.opentest4j.AssertionFailedError at NaiveBuildTest.kt:68
+
+6 tests completed, 3 failed
+```
+
+### 2. Add a build cache
+
+Keep the record of prompt 1, and add a build cache to `NaiveBuild`:
+
+- Make a key from the content hash of each input, the parameters and the names of the outputs. Do not put the output hashes in the key, because the outputs can be absent when the build calculates the key.
+- After an action runs, keep the bytes of each output in a map under the key.
+- Before an action runs, find the key in the map. If the map has the key, write the stored outputs and do not run the action. Do not add the task to the list that `run` returns. Store the record of the task, as after a run.
+
+Then add a test. Build one time, delete `Main.class` and `classes.dex` with `fs.delete`, and build again. Assert that `run` returns an empty list and that `classes.dex` holds `dex(class(v1, DEBUG = true))`. Run the tests again:
+
+```sh
+samples/gradlew -p samples :gradle-build:test
+```
+
+The new test passes, because the cache gives back the outputs, as `FROM-CACHE` does in Gradle. The three breaking tests still fail. The Gradle output includes this line:
+
+```
+7 tests completed, 3 failed
+```
+
 [^overview-is-build]: Gradle build overview, "What is a build?": [https://developer.android.com/build/gradle-build-overview#is-build?](https://developer.android.com/build/gradle-build-overview#is-build?)
 [^overview-happens-when]: Gradle build overview, "What happens when a Gradle build runs?": [https://developer.android.com/build/gradle-build-overview#happens-when](https://developer.android.com/build/gradle-build-overview#happens-when)
 [^incremental]: Incremental build: [https://docs.gradle.org/9.8.2/userguide/incremental_build.html](https://docs.gradle.org/9.8.2/userguide/incremental_build.html)
