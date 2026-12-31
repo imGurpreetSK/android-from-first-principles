@@ -51,6 +51,8 @@ drafted: ai
 edited_by: Gurpreet Singh
 ---
 
+import Snippet from '../../../components/Snippet.astro';
+
 ## The problem
 
 Android tests run in one of two places. A local test runs on the development machine. An instrumented test runs on an Android device or an emulator. The app and a test app are both on the device. The test app injects commands and reads the state of the app[^fundamentals-where]. Instrumented tests get an instance of `Instrumentation`, and the name of the tests comes from this class[^instrumented-tests].
@@ -58,6 +60,32 @@ Android tests run in one of two places. A local test runs on the development mac
 A UI test sends an event, waits, and then asserts on the UI. The wait is the difficult step. After an event, the app can change one text, or it can create a whole activity again. The test must wait until the app completes its reaction. If a test does not have deterministic behavior, the test is flaky[^stability]. A sleep is not a fix. A sleep makes a test slow or flaky, because the same test needs different times in different environments[^stability-synch].
 
 Thus Compose and Espresso wait until the UI is idle before the next action or assertion[^stability]. But a wait knows only the work that it can see. If the app does work that the wait cannot see, the wait returns too early, and the assertion reads the old UI. This chapter builds a naive wait and shows the work that it cannot see. Then it follows the real path: `am instrument`, the `Instrumentation` object in the app process, and the wait of Espresso.
+
+## Build it naive
+
+The rebuild is plain Kotlin, in the module `samples/testing`. It has no threads and no Android types. It has four parts: a main looper, a background thread, a screen and a wait.
+
+`FakeMainLooper` is a stand-in for the main `Looper` and its queue. Each message has a `when` time and a `Runnable`. The looper keeps the messages in order of `when`. Messages with the same `when` run in the order in which the code posted them. The clock is virtual, and only the test moves it. Thus no test waits for real time:
+
+<Snippet file="testing/src/main/kotlin/Fakes.kt" region="looper" />
+
+`ScriptedWorker` is a stand-in for a background thread. It keeps each job until the test runs it. Thus the test sets the order of the two threads, and each run of a test gives the same result:
+
+<Snippet file="testing/src/main/kotlin/Fakes.kt" region="worker" />
+
+`GreetingScreen` is a screen with one label. A click sets the label to "Loading" and gives a job to the worker, for example a load from the network. The label belongs to the main thread, so the job posts the new label "Hello" to the main looper:
+
+<Snippet file="testing/src/main/kotlin/GreetingScreen.kt" region="screen" />
+
+`NaiveIdleWaiter` is the wait. It runs the due messages of the main queue until the queue has no due message. Then it returns. If a message posts a new message, the new message is also due, so the wait runs it too. The wait returns also if the queue has a message that is due later. Thus "idle" means "no due message", not "no message". A test of the rebuild shows this with `postDelayed(100)`:
+
+<Snippet file="testing/src/main/kotlin/NaiveIdleWaiter.kt" region="wait" />
+
+The rebuild has one thread, so the wait runs the main messages itself. On a device, the main thread runs them, and the wait only blocks until the main queue is idle.
+
+If the test runs the job of the worker before the wait, the result arrives. The job posts "Hello", the wait runs that message, and the label is "Hello":
+
+<Snippet file="testing/src/test/kotlin/NaiveIdleWaiterTest.kt" region="manual" />
 
 [^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
 [^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
