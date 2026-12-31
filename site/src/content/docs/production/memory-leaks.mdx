@@ -47,6 +47,7 @@ sources:
   - https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/LeakCanary.kt
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/os/StrictMode.java
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-10.0.0_r47/core/java/android/os/StrictMode.java
+  - https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMRuntime.cc
 rebuild: true
 device: true
 drafted: ai
@@ -82,7 +83,7 @@ Since Android 17, all apps: Android 17 adds app memory limits that depend on the
 
 <GoDeeper title="a larger heap limit">
 
-If the `ApplicationInfo` of an app has `FLAG_LARGE_HEAP`, `handleBindApplication` calls `VMRuntime.clearGrowthLimit()`[^activitythread-8230]. In ART, `ClearGrowthLimit` sets the growth limit to the capacity of the heap[^heap-4073]. This change moves only the limit. The leaked objects stay reachable, so the GCs still cannot free them. A leak that grows can fill the larger heap too.
+If the `ApplicationInfo` of an app has `FLAG_LARGE_HEAP`, `handleBindApplication` calls `VMRuntime.clearGrowthLimit()`[^activitythread-8230]. The native method of this call calls `Heap::ClearGrowthLimit`[^vmruntime-179]. `ClearGrowthLimit` sets the growth limit to the capacity of the heap[^heap-4073]. This change moves only the limit. The leaked objects stay reachable, so the GCs still cannot free them. A leak that grows can fill the larger heap too.
 
 </GoDeeper>
 
@@ -384,6 +385,7 @@ Since Android 11, all apps: if the class has no expected count, `incrementExpect
 [^android17-memory-limits]: Android 17 behavior changes: all apps, "App memory limits": [https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits](https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits)
 [^android17-mem-limit-test]: Android 17 behavior changes: all apps, "Test your app's behavior under the memory constraints": [https://developer.android.com/about/versions/17/behavior-changes-all#mem-limit-test](https://developer.android.com/about/versions/17/behavior-changes-all#mem-limit-test)
 [^activitythread-8230]: ActivityThread.java, lines 8230–8231: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8230](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8230)
+[^vmruntime-179]: dalvik_system_VMRuntime.cc, lines 179–180: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMRuntime.cc#179](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMRuntime.cc#179)
 [^heap-4073]: heap.cc, lines 4073–4079: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#4073](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#4073)
 [^activitythread-4501]: ActivityThread.java, lines 4501–4503: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4501](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4501)
 [^activitythread-4555]: ActivityThread.java, line 4555: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4555](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4555)
