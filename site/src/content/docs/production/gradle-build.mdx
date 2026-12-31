@@ -251,7 +251,7 @@ In the debug build type, use static values for the properties that go in the man
 
 ## Mental model
 
-A Gradle build has three phases. In the configuration phase, AGP creates the variants and their tasks, and Gradle connects the tasks by their inputs and outputs into a graph. The configuration cache can skip this phase. In the execution phase, Gradle runs the tasks in the order of the graph. Before each task, Gradle compares the new state of the task with the record of its last execution: the implementation, the input values, the fingerprints of the input files and the hashes of the outputs. If nothing changed, the task is `UP-TO-DATE`. If the build cache has outputs for the cache key, the task is `FROM-CACHE`. Otherwise, the task runs. Then Gradle stores the new state as the next record. A rule that compares only mtimes has no record, so it misses each change that does not make an input newer than an output.
+A Gradle build has three phases. In the configuration phase, AGP creates the variants and their tasks, and Gradle connects the tasks by their inputs and outputs into a graph. The configuration cache can skip this phase. In the execution phase, Gradle runs the tasks in the order of the graph. Before each task, Gradle compares the new state of the task with the record of its last execution: the implementation, the input values, the fingerprints of the input files and the hashes of the outputs. If nothing changed, the task is `UP-TO-DATE`. If the build cache is on for the task and has outputs for the cache key, the task is `FROM-CACHE`. Otherwise, the task runs. Then Gradle stores the new state as the next record. A rule that compares only mtimes has no record, so it misses each change that does not make an input newer than an output.
 
 ```mermaid
 flowchart TD
@@ -259,7 +259,7 @@ flowchart TD
   tg --> pick["Next task in the order of the graph"]
   pick --> compare{"New state equal to the record?"}
   compare -- yes --> up["UP-TO-DATE"]
-  compare -- no --> cache{"Build cache has the key?"}
+  compare -- no --> cache{"Build cache on for the task and has the key?"}
   cache -- yes --> hit["FROM-CACHE"]
   cache -- no --> run["Run the task action"]
   hit --> store["Store the new record"]
