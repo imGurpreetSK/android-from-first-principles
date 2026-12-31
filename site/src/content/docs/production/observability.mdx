@@ -136,7 +136,7 @@ The crash page says that Android shows a dialog when an app crashes[^crash]. At 
 
 If a process crashes again within `MIN_CRASH_INTERVAL`, or if it is over the crash limit, `system_server` logs "has crashed too many times, killing!". If the process is not persistent, `system_server` marks it as bad and removes it with `REASON_CRASH`[^apperrors-945].
 
-At the baseline, the release config `cp2a` sets the flag `profiling_trigger_oom` to `ENABLED` and `READ_ONLY`[^flag-profiling]. The `android-17.0.0_r1` build has the build ID `CP2A.260605.016`, so it uses the release config `cp2a`[^build-id]. With this flag, `handleApplicationCrashInner` asks `ProfilingServiceHelper.profileApplicationCrash` for a delay[^ams-10018]. If the delay is positive, the method waits up to that number of seconds for the profile. Then it calls `crashApplication`[^ams-10134]. This chapter does not explain the profile.
+Since Android 17, `handleApplicationCrashInner` can wait for a profile of the crash. If the flag `profiling_trigger_oom` is on, the method asks `ProfilingServiceHelper.profileApplicationCrash` for a delay[^ams-10018]. If the delay is positive, the method waits up to that number of seconds for the profile. Then it calls `crashApplication`[^ams-10134]. The `android-17.0.0_r1` build has the build ID `CP2A.260605.016`, so it uses the release config `cp2a`[^build-id]. That release config sets the flag to `ENABLED` and `READ_ONLY`[^flag-profiling]. This chapter does not explain the profile.
 
 </GoDeeper>
 
