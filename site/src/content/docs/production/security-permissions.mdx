@@ -291,6 +291,22 @@ Since Android 16, all apps get default protection against Intent redirection att
 
 Since Android 16, an app can opt in to strict intent resolution for its components with `android:intentMatchingFlags="enforceIntentFilter"`[^android-16-safer-intents].
 
+## Mental model
+
+At install, the package manager gives each app an app ID from 10000. In each user, the UID of the app comes from the user ID and the app ID. The policy grants each normal permission at install, and each signature permission by certificate. A runtime permission waits for the user, who taps Allow in a dialog of the permission controller app. system_server keeps the grants by app ID and user. When an app calls a service, the Binder driver gives the receiver the UID of the sender. The receiver checks the permission for that UID, not for a package name that the caller wrote. If a call has a package name, the system checks that the package belongs to the UID. If the user revokes a runtime permission, the system kills all processes of the UID.
+
+```mermaid
+flowchart TD
+  install["Install: app ID from 10000"] --> table["Grants in system_server, by app ID and user"]
+  normal["Normal permission: the system grants it at install"] --> table
+  dialog["Runtime permission: the user taps Allow in the permission controller"] --> table
+  app["App process"] -- "Binder call" --> driver["Binder driver adds the UID of the sender"]
+  driver --> service["Service reads Binder.getCallingUid()"]
+  service --> check["checkPermission, checkComponentPermission, checkUidPermission"]
+  check --> table
+  table -- "the user revokes a runtime permission" --> kill["The system kills all processes of the UID"]
+```
+
 [^app-sandbox]: Application Sandbox: [https://source.android.com/docs/security/app-sandbox](https://source.android.com/docs/security/app-sandbox)
 [^installd-852]: InstalldNativeService.cpp, lines 852–877: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852)
 [^permissions-md-definitions]: Permissions.md, "Definitions": [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions)
