@@ -218,7 +218,7 @@ The launch app of this series declares one flavor dimension, `chapter`, in `samp
 
 AGP does these steps in this order, all in the configuration phase[^extend-agp-flow]:
 
-1. DSL parsing: the build scripts run and set the properties of the `android` DSL objects.
+1. The build scripts run and set the properties of the `android` DSL objects.
 2. It calls `finalizeDsl()`. Then it locks the DSL.
 3. It calls `beforeVariants()`. This callback can still change which variants AGP creates. For example, it can disable a variant[^build-variants-filter].
 4. It creates the variants. Then the list of variants and artifacts is final.
