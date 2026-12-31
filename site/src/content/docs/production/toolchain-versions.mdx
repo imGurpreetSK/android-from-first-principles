@@ -148,7 +148,7 @@ Since Android 16, and in some later builds of Android 15 from `android-15.0.0_r2
 
 ### The app process gets the result at start
 
-When ActivityManager starts the process of an app, `ProcessList` asks `PlatformCompat` for the disabled changes and the enabled changes of the app. It stores both lists on the process record[^processlist-2161]. `CompatConfig.getDisabledChanges` calls `isEnabled` for each change, and returns the changes that are off as a sorted array[^compatconfig-179].
+When ActivityManager starts the process of an app, `ProcessList` asks `PlatformCompat` for the disabled changes and the enabled changes of the app. It stores both lists on the process record[^processlist-2161]. `CompatConfig.getDisabledChanges` calls `isEnabled` for each change, and returns the changes that are off as a sorted array[^compatconfig-179]. It leaves out a change if the rules that Zygote preloads already turn the change off for the app[^compatconfig-184].
 
 In `handleBindApplication`, the app process installs the two lists and its targetSdk into `AppCompatCallbacks`[^activitythread-7991]. This occurs before the process makes the `Application` object[^activitythread-8260]. The [components-lifecycle chapter](/launch-path/components-lifecycle/) follows this bind.
 
