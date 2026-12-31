@@ -70,7 +70,7 @@ The APK holds the code of the app as DEX bytecode, as the [APK chapter](/launch-
 
 If a method has no AOT code, the interpreter runs it. If the method runs often, the JIT compiles it[^configure-how-art-works]. The JIT compiles in memory[^bp-overview-benefits]. When the process dies, ART loses this JIT code, so the next cold start interprets the same methods again. After an install or an update, the app does not run at full speed until ART optimizes the new code paths[^bp-overview-benefits].
 
-This chapter builds a runtime with only a JIT and shows where it breaks. Then it shows how ART keeps what a process learns: a profile on disk, and AOT code that dexopt compiles from the profile. It also shows how Baseline Profiles help the first launch, and how R8 changes the code that ART loads.
+This chapter builds a runtime with only a JIT and shows where it breaks. Then it shows how ART keeps what a process learns: a profile on disk, and AOT code that dexopt compiles from the profile. Dexopt is the step in which the system runs dex2oat on the DEX files of an app[^dexopter-640][^artd-1280]. The chapter also shows how Baseline Profiles help the first launch, and how R8 changes the code that ART loads.
 
 ## Build it naive
 
