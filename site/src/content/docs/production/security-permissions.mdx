@@ -307,6 +307,158 @@ flowchart TD
   table -- "the user revokes a runtime permission" --> kill["The system kills all processes of the UID"]
 ```
 
+## Try it
+
+### 1. Fix the rebuild
+
+Change `NaiveContactsService.query` so that it uses the UID that `FakeTransport` stamps. Remove the lookup of `request.callerPackage`, and check `READ_CONTACTS` for `request.callingUid`. Change the message of the exception so that it names the UID. This is the fix of the platform: `checkCallingPermission` reads `Binder.getCallingUid()`, not a value from the caller[^contextimpl-2535]. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :security-permissions:test
+```
+
+The breaking test fails, because the service now checks the grant of `com.example.evil`. The other tests pass. In the two other service tests, the UID of the sender belongs to the package that the request names. The two manager tests do not use the service. The Gradle output includes these lines:
+
+```
+NaiveContactsServiceTest > naiveService_returnsContacts_whenCallerNamesAnotherPackage() FAILED
+    java.lang.SecurityException at NaiveContactsServiceTest.kt:33
+
+5 tests completed, 1 failed
+```
+
+### 2. Grant and revoke a permission
+
+Start an emulator with the system image of the checked stamp. The next prompts need the shell user, UID 2000, not root[^aid-161]. Run:
+
+```sh
+adb unroot
+```
+
+From the repo root, install the release build of the `securityPermissions` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installSecurityPermissionsRelease
+```
+
+This flavor requests `INTERNET` and `CAMERA`. It also adds the activity `HiddenActivity` with `android:exported="false"`. `MainActivity` stays the launcher activity. Read the permission state of the flavor:
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.securityPermissions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+    appId=10…
+…
+    install permissions:
+      android.permission.INTERNET: granted=true
+…
+    User 0: ceDataInode=…
+…
+      gids=[3003]
+      runtime permissions:
+        android.permission.CAMERA: granted=false…
+…
+```
+
+- `appId=` gives the app ID of the package[^settings-5337]. It is in the range of app users, from `AID_APP_START` (10000)[^aid-216].
+- Under `install permissions:`, `INTERNET` has `granted=true`[^settings-6176]. The system grants a normal permission at install[^policy-1083].
+- Under `User 0:`, `gids=` lists the GIDs of the UID of the app in that user[^settings-5839][^settings-6082]. 3003 is `AID_INET`[^aid-178], the group that `platform.xml` gives to `INTERNET`[^platform-xml-59].
+- Under `runtime permissions:`, `CAMERA` has `granted=false`[^settings-6100]. `CAMERA` is dangerous, so it stays ungranted at install[^manifest-camera][^policy-1184].
+
+Grant the permission from adb, and read the state again:
+
+```sh
+adb shell pm grant io.github.imgurpreetsk.afp.launchapp.securityPermissions android.permission.CAMERA
+```
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.securityPermissions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+      runtime permissions:
+        android.permission.CAMERA: granted=true…
+…
+```
+
+The shell package requests `GRANT_RUNTIME_PERMISSIONS`[^shell-220], and `PermissionService` enforces this permission on each grant[^permissionservice-841].
+
+Start the app, and print the PID of its process:
+
+```sh
+adb shell am start -n io.github.imgurpreetsk.afp.launchapp.securityPermissions/io.github.imgurpreetsk.afp.launchapp.MainActivity
+```
+
+```sh
+adb shell pidof io.github.imgurpreetsk.afp.launchapp.securityPermissions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+```
+
+Revoke the permission:
+
+```sh
+adb shell pm revoke io.github.imgurpreetsk.afp.launchapp.securityPermissions android.permission.CAMERA
+```
+
+Wait one second, because `PermissionService` posts the kill to a handler[^permissionservice-2961]. Then run the `pidof` command again. It prints nothing, because the process does not exist now. Read the exit history of the package:
+
+```sh
+adb shell dumpsys activity exit-info io.github.imgurpreetsk.afp.launchapp.securityPermissions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+process=io.github.imgurpreetsk.afp.launchapp.securityPermissions reason=8 (PERMISSION CHANGE) subreason=… status=…
+…
+description=…
+…
+```
+
+- `dumpsys activity exit-info` with a package name dumps the exit history of that package[^ams-11757].
+- Each entry prints the process, the reason code and the name of the reason[^exitinfo-1487]. Reason 8 is `REASON_PERMISSION_CHANGE`[^exitinfo-124]: `killUidForPermissionChange` killed all processes of the UID with this reason[^ams-9418].
+- The `description=` line gives the description of the exit[^exitinfo-1507].
+
+### 3. Start an activity that is not exported
+
+If you did not do prompt 2, run `adb unroot`, and install the flavor:
+
+```sh
+samples/gradlew -p samples :launch-app:installSecurityPermissionsRelease
+```
+
+Start `HiddenActivity` from the shell:
+
+```sh
+adb shell am start -n io.github.imgurpreetsk.afp.launchapp.securityPermissions/io.github.imgurpreetsk.afp.launchapp.HiddenActivity
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+java.lang.SecurityException: Permission Denial: starting Intent { … } from null (pid=…, uid=2000) not exported from uid 10…
+…
+```
+
+- The caller is the shell. The shell package uses the shared UID `android.uid.shell`[^shell-23], and `AID_SHELL` is 2000[^aid-161].
+- The shell package does not request `START_ANY_ACTIVITY`[^shell-manifest]. So `checkStartAnyActivityPermission` runs the component check[^ats-1209].
+- The UID of the shell is not the owner UID, and `HiddenActivity` sets `android:exported="false"`. So `checkComponentPermission` denies the start[^activitymanager-5500], and `ActivityTaskSupervisor` throws the "not exported" message[^ats-1235].
+
+A call from the root UID (0) passes `checkComponentPermission` for each component[^activitymanager-5486][^process-77]. Then the activity starts, and no exception shows. For this reason, the prompts start with `adb unroot`.
+
 [^app-sandbox]: Application Sandbox: [https://source.android.com/docs/security/app-sandbox](https://source.android.com/docs/security/app-sandbox)
 [^installd-852]: InstalldNativeService.cpp, lines 852–877: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852)
 [^permissions-md-definitions]: Permissions.md, "Definitions": [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions)
@@ -455,3 +607,16 @@ flowchart TD
 [^android-14-safer-intents]: Android 14 behavior changes for apps that target Android 14, "Restrictions to implicit and pending intents": [https://developer.android.com/about/versions/14/behavior-changes-14#safer-intents](https://developer.android.com/about/versions/14/behavior-changes-14#safer-intents)
 [^android-16-intent-redirect]: Android 16 behavior changes, "Improved security against Intent redirection attacks": [https://developer.android.com/about/versions/16/behavior-changes-all#intent-redirect-attacks](https://developer.android.com/about/versions/16/behavior-changes-all#intent-redirect-attacks)
 [^android-16-safer-intents]: Android 16 behavior changes for apps that target Android 16, "Safer Intents": [https://developer.android.com/about/versions/16/behavior-changes-16#safer-intents](https://developer.android.com/about/versions/16/behavior-changes-16#safer-intents)
+[^aid-161]: android_filesystem_config.h, line 161: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/private/android_filesystem_config.h#161](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/private/android_filesystem_config.h#161)
+[^settings-5337]: Settings.java, line 5337: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5337](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5337)
+[^aid-216]: android_filesystem_config.h, lines 216–217: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/private/android_filesystem_config.h#216](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/private/android_filesystem_config.h#216)
+[^settings-6176]: Settings.java, lines 6176–6189: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#6176](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#6176)
+[^settings-5839]: Settings.java, lines 5839–5844: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5839](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5839)
+[^settings-6082]: Settings.java, lines 6082–6088: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#6082](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#6082)
+[^settings-6100]: Settings.java, lines 6100–6113: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#6100](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#6100)
+[^ams-11757]: ActivityManagerService.java, lines 11757–11762: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#11757](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#11757)
+[^exitinfo-1487]: ApplicationExitInfo.java, lines 1487–1493: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1487](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1487)
+[^exitinfo-1507]: ApplicationExitInfo.java, lines 1507–1508: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1507](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1507)
+[^shell-23]: Shell AndroidManifest.xml, line 23: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/Shell/AndroidManifest.xml#23](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/Shell/AndroidManifest.xml#23)
+[^shell-manifest]: Shell AndroidManifest.xml: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/Shell/AndroidManifest.xml](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/Shell/AndroidManifest.xml)
+[^process-77]: Process.java, line 77: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Process.java#77](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Process.java#77)
