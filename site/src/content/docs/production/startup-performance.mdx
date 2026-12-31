@@ -144,7 +144,7 @@ ART Service picks the filter from the compilation reason. It reads the filter fo
 - `cmdline`: `verify`
 - `first-boot`: `verify`
 
-ART Service keeps a reference profile for each APK. Dexopt merges the current profiles into the reference profile[^dexopter-701][^profile-assistant-48]. For a profile-guided filter, `Dexopter` uses the reference profile. If no usable reference profile exists, it makes one from an external profile. Then it merges the current profiles. If it has no profile at the end, it changes the filter to `verify`[^dexopter-169]. Thus an install with no profile gets `verify` and no AOT code.
+ART Service keeps a reference profile for each APK. Dexopt merges the current profiles into the reference profile[^dexopter-701][^profile-assistant-48]. For a profile-guided filter, `Dexopter` uses the reference profile. If no usable reference profile exists, it makes one from an external profile. An external profile comes from outside the device. A local profile is a profile that the device collects[^utils-466]. Then `Dexopter` merges the current profiles. If it has no profile at the end, it changes the filter to `verify`[^dexopter-169]. Thus an install with no profile gets `verify` and no AOT code.
 
 profman does the merge. Without a forced merge, profman updates the reference profile only if the current profiles add enough new data. The minimum is 100 new methods or 50 new classes. For a large reference profile, a percentage of its size can set a higher minimum[^profile-assistant-25][^profile-assistant-93]. If the current profiles add less, profman does not update the reference profile, and it tells the caller to skip the compile[^profile-assistant-93]. With `--force-merge-and-analyze`, any new method or class is enough[^profile-assistant-83]. ART Service gives profman this option for a forced merge[^artd-1082].
 
@@ -172,7 +172,7 @@ At install, the profile comes in a dex metadata (dm) file[^bp-manual-install-mul
 
 <GoDeeper title="dm files and external profiles">
 
-A dm file can hold a profile, a vdex file or both[^dexmetadatahelper-96]. An external profile comes from outside the device. A local profile is a profile that the device collects[^utils-466]. `PrimaryDexUtils` lists two external profiles of an APK: the prebuilt profile and the profile in the dm file[^primarydexutils-361]. If no usable reference profile exists, ART Service makes a reference profile from the first external profile that works[^utils-479][^utils-508].
+A dm file can hold a profile, a vdex file or both[^dexmetadatahelper-96]. `PrimaryDexUtils` lists two external profiles of an APK: the prebuilt profile and the profile in the dm file[^primarydexutils-361]. If no usable reference profile exists, ART Service makes a reference profile from the first external profile that works[^utils-479][^utils-508].
 
 In the ART Service code of the baseline, the embedded profile is the last external profile, and ART Service tries it only on Android 15 and higher[^utils-523]. The embedded profile is the APK entry `assets/art-profile/baseline.prof`[^artd-464]. AGP writes `assets/dexopt/baseline.prof`, which is a different entry.
 
