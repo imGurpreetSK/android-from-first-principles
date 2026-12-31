@@ -203,7 +203,7 @@ Before a heap dump, `HeapDumpTrigger.checkRetainedObjects` reads the count of re
 - If the new count is below `retainedVisibleThreshold`, 5 by default[^leakcanary-71], and the app is visible or became invisible less than `retainedDelayMillis` ago, it does not dump the heap. It checks again after 2 seconds[^heapdumptrigger-69][^heapdumptrigger-327][^heapdumptrigger-418].
 - It does not dump the heap if it dumped the heap less than 60 seconds ago[^heapdumptrigger-143][^heapdumptrigger-420].
 
-The GC of LeakCanary is `GcTrigger.Default`. It calls `Runtime.getRuntime().gc()`. Then it sleeps 100 ms, because no API waits for the reference queue daemon to move the references to their queues. Then it calls `System.runFinalization()`[^gctrigger-33]. A comment says that this code comes from AOSP[^gctrigger-18].
+The default GC of LeakCanary is `GcTrigger.Default`[^gctrigger-18]. It calls `Runtime.getRuntime().gc()`. Then it sleeps 100 ms, because no API waits for the reference queue daemon to move the references to their queues. Then it calls `System.runFinalization()`[^gctrigger-33]. A comment says that this code comes from AOSP[^gctrigger-18].
 
 Thus LeakCanary avoids the false report of the rebuild. It waits, so that a GC can run, and it polls its queue before it decides. Before a heap dump, it runs its own GC and counts again.
 
@@ -213,7 +213,7 @@ Since Android 12, all apps: Back does not finish a launcher activity at the root
 
 A retained object is only a possible leak[^lc-detecting]. To find the cause, a tool dumps the heap and finds the path from a GC root:
 
-- LeakCanary dumps the heap with the platform API `Debug.dumpHprofData`[^androiddebugheapdumper-12][^leakcanary-178]. The doc of `Debug.dumpHprofData` says that the call can cause a GC[^debug-2164].
+- By default, LeakCanary dumps the heap with the platform API `Debug.dumpHprofData`[^androiddebugheapdumper-12][^leakcanary-178]. The doc of `Debug.dumpHprofData` says that the call can cause a GC[^debug-2164].
 - `Debug.dumpHprofData` calls `VMDebug.dumpHprofData`[^debug-2164], and the native method calls `hprof::DumpHeap`[^vmdebug-284]. `DumpHeap` suspends all threads while it writes the dump[^hprof-1624].
 - The heap dump records each GC root with its root type. `Hprof::VisitRoot` maps each ART root type to an HPROF root tag, for example `HPROF_ROOT_STICKY_CLASS` and `HPROF_ROOT_JNI_GLOBAL`[^hprof-1595]. Thus a heap analyzer can find the path from a GC root to a leaked object.
 
