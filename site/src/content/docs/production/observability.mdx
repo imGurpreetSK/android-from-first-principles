@@ -110,7 +110,7 @@ Android kills app processes in this way. The documentation of `Activity` says th
 
 `KillApplicationHandler.uncaughtException` makes sure that `LoggingHandler` ran. Then it reports the crash to `system_server` with `handleApplicationCrash` and a `CrashInfo` of the exception. In its `finally` block, it kills its own process with `Process.killProcess` and `System.exit(10)`[^runtimeinit-149].
 
-`CrashInfo` holds the stack trace, the class of the root-cause exception and the class name of the current default handler[^errorreport-357]. Thus, if a crash reporter replaced `KillApplicationHandler`, `CrashInfo` names the class of the reporter.
+`CrashInfo` holds the stack trace, the class of the root-cause exception and the class name of the current default handler[^errorreport-357]. `KillApplicationHandler` makes the `CrashInfo`[^runtimeinit-149]. Thus, if a crash reporter sets its own default handler and calls `KillApplicationHandler` from it, `CrashInfo` names the class of the handler of the reporter.
 
 ### system_server writes the crash to DropBox
 
