@@ -204,7 +204,7 @@ Since Android 14, you cannot install an app with a targetSdkVersion below 23. Th
 
 Since Android 15, the minimum targetSdkVersion that you can install is 24[^android-15-min-target].
 
-Since Android 12, if an app requests `ACCESS_FINE_LOCATION`, the user can give the app only approximate location[^android-12-approximate]. On supported devices, one toggle turns off camera or microphone access for all apps[^android-12-toggles]. Apps that target API level 30 or higher get a filtered set of results from `getAllPermissionGroups()`, `getPermissionGroupInfo()`, `getPermissionInfo()` and `queryPermissionsByGroup()`, based on their package visibility[^android-12-permission-visibility].
+Since Android 12, if an app requests `ACCESS_FINE_LOCATION`, the user can give the app only approximate location. On some releases of Android 12, this change applies only to apps that target API level 31 or higher[^android-12-approximate]. Request `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` in one runtime request[^android-12-approximate]. On supported devices, one toggle turns off camera or microphone access for all apps[^android-12-toggles]. Apps that target API level 30 or higher get a filtered set of results from `getAllPermissionGroups()`, `getPermissionGroupInfo()`, `getPermissionInfo()` and `queryPermissionsByGroup()`, based on their package visibility[^android-12-permission-visibility].
 
 Since Android 13, notifications need the runtime permission `POST_NOTIFICATIONS`[^android-13-notifications].
 
