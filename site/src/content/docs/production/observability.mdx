@@ -50,6 +50,8 @@ drafted: ai
 edited_by: Gurpreet Singh
 ---
 
+import Snippet from '../../../components/Snippet.astro';
+
 ## The problem
 
 An app runs on the devices of its users. When the app fails there, the developer does not see it. This chapter follows two types of failure:
@@ -61,7 +63,34 @@ Google Play measures these failures on the devices whose users allow it. Each su
 
 A rate tells you that the app has a problem. To fix the problem, you need the details of each process death: what ended the process, and what the process did at that time. A crash reporter collects these details from inside the app. This chapter builds a naive crash reporter and shows the deaths that it cannot see. Then the chapter follows the records that the system keeps outside the app process.
 
+## Build it naive
+
+The rebuild is a crash reporter in plain Kotlin, in the module `samples/observability`. A rebuild does not import `android.*`, so two stand-ins take the place of the device.
+
+The files of an app stay on the disk after its process dies. `FakeDisk` stands in for the disk. It is a map that all processes of a test share:
+
+<Snippet file="observability/src/main/kotlin/FakeProcess.kt" region="disk" />
+
+`FakeProcess` stands in for an app process. It keeps the default handler in its own memory. `crash` runs the handler and then ends the process. `kill` ends the process and runs no code in it:
+
+<Snippet file="observability/src/main/kotlin/FakeProcess.kt" region="process" />
+
+If a thread has no handler of its own, and its thread group does not change the default behavior, the default handler gets the uncaught exceptions of the thread. `Thread.setDefaultUncaughtExceptionHandler` replaces the default handler[^thread-3240]. `NaiveCrashReporter` does the same on the stand-in. `install` keeps the old handler and sets its own handler. The new handler writes an `ExitRecord` to the disk, and then calls the old handler. At the next start, `lastExit` reads the record and removes it, so that the app reports each exit one time:
+
+<Snippet file="observability/src/main/kotlin/NaiveCrashReporter.kt" region="reporter" />
+
+The handler writes the record before it calls the old handler. On Android, the platform sets `KillApplicationHandler` as the default handler[^runtimeinit-237]. Its `finally` block kills the process[^runtimeinit-149]. "The real thing" shows this handler.
+
+A test crashes process 1. Then it starts process 2 with the same disk. Process 2 reads the crash:
+
+<Snippet file="observability/src/test/kotlin/NaiveCrashReporterTest.kt" region="crash" />
+
+A second test makes sure that the handler of the reporter calls the old handler with the same exception.
+
 [^crash]: Crashes: [https://developer.android.com/topic/performance/issues/crash](https://developer.android.com/topic/performance/issues/crash)
 [^vitals]: Android vitals: [https://developer.android.com/google/play/vitals](https://developer.android.com/google/play/vitals)
 [^vitals-thresholds]: Android vitals, "What are the bad behavior thresholds?": [https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds](https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds)
 [^vitals-visibility]: Android vitals, "How do core vitals affect my title's visibility on Play?": [https://developer.android.com/google/play/vitals#how_do_core_vitals_affect_my_titles_visibility_on_play](https://developer.android.com/google/play/vitals#how_do_core_vitals_affect_my_titles_visibility_on_play)
+[^thread-3240]: Thread.java, lines 3240–3282: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/Thread.java#3240](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/Thread.java#3240)
+[^runtimeinit-237]: RuntimeInit.java, lines 237–243: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#237](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#237)
+[^runtimeinit-149]: RuntimeInit.java, lines 149–185: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#149](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#149)
