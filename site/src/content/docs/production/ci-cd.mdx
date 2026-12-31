@@ -123,7 +123,7 @@ If no check passes, `verifySignatures` throws `INSTALL_FAILED_UPDATE_INCOMPATIBL
 <GoDeeper title="the other paths of verifySignatures">
 
 - If the caller gives the package setting of a disabled system app, the update must also match that setting. `matchSignatureInSystem` does the same `INSTALLED_DATA` and `ROLLBACK` checks against it[^pmsu-497][^pmsu-456]. `preparePackage` gives no such setting[^installpackagehelper-1897].
-- If the caller asks for them, two fallback checks run: `compareCompat` and `compareRecover`[^pmsu-502].
+- If no check passes, two fallback checks can run: `matchSignaturesCompat` if the caller sets `compareCompat`, and `matchSignaturesRecover` if the caller sets `compareRecover`[^pmsu-502].
 - In a rollback, `verifySignatures` also accepts a signer that is in the lineage of the installed app, also if that signer has no `ROLLBACK` capability. A code comment gives the reason: a rollback can start only for an APK that the device had before[^pmsu-520]. `preparePackage` sets `isRollback` if the install reason is `INSTALL_REASON_ROLLBACK`[^installpackagehelper-1615].
 - If `KeySetManagerService.shouldCheckUpgradeKeySetLocked` returns true, `preparePackage` checks the upgrade key sets of the installed app, not `verifySignatures`. A failure gives `INSTALL_FAILED_UPDATE_INCOMPATIBLE` with the message "Package … upgrade keys do not match the previously installed version"[^installpackagehelper-1890].
 
