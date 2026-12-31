@@ -58,7 +58,7 @@ A Gradle build has three phases[^overview-happens-when]:
 2. Configuration runs the build files and registers the tasks of each project. Its result is a directed acyclic graph of tasks.
 3. Execution runs the tasks in the order of the graph. If the inputs of a task did not change since its last execution, Gradle skips the task.
 
-In the console output, Gradle marks a skipped task with `UP-TO-DATE`[^incremental]. The skip decision must be correct. If Gradle skips a task after a change to one of its inputs, the output of the task is stale, and the APK can hold old code. If Gradle runs a task with no change to its inputs, the build takes more time for no result.
+In the console output, Gradle marks such a task `UP-TO-DATE`[^incremental]. The skip decision must be correct. If Gradle skips a task after a change to one of its inputs, the output of the task is stale, and the APK can hold old code. If Gradle runs a task with no change to its inputs, the build takes more time for no result.
 
 A simple skip rule compares the last-modified times (mtimes) of files: skip a task if its oldest output is not older than its newest input. This chapter builds a task runner with that rule. Then it shows three changes that the rule misses, and the record that Gradle keeps to see them.
 
