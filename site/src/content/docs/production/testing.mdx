@@ -64,7 +64,7 @@ Thus Compose and Espresso wait until the UI is idle before the next action or as
 
 ## Build it naive
 
-The rebuild is plain Kotlin, in the module `samples/testing`. It has no threads and no Android types. It has four parts: a main looper, a background thread, a screen and a wait.
+The rebuild is plain Kotlin, in the module `samples/testing`. It has no threads and no Android types. It has four parts: a stand-in for the main looper, a stand-in for a background thread, a screen and a wait.
 
 `FakeMainLooper` is a stand-in for the main `Looper` and its queue. Each message has a `when` time and a `Runnable`. The looper keeps the messages in order of `when`. Messages with the same `when` run in the order in which the code posted them. The clock is virtual, and only the test moves it. Thus no test waits for real time:
 
