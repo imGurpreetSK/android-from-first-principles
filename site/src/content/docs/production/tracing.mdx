@@ -123,7 +123,7 @@ The Jetpack function `trace(label) { }` of `androidx.tracing` 2.0.5 calls `begin
 
 Since Android 12, `perfetto` takes `-a` as the short form of `--app`[^perfetto-cmd-12-248]. On Android 10 and 11, use `--app`[^perfetto-cmd-10-240][^perfetto-cmd-11-233]. Since Android 13, `perfetto` has `--background-wait` (`-D`)[^perfetto-cmd-13-215]. On Android 10 to 12, use `--background` (`-d`)[^perfetto-cmd-10-170][^perfetto-cmd-11-147][^perfetto-cmd-12-172]. With `-d`, the command returns at once[^perfetto-cmd-12-172].
 
-`perfetto` makes a trace config from these options. It puts each atrace category into the `atrace_categories` of the `linux.ftrace` data source, and each app into its `atrace_apps`. A category with a `/` is an ftrace event, not an atrace category[^config-cc-123][^config-cc-158]. The config has one buffer of the `--buffer` size[^config-cc-158]. It also has the `linux.process_stats` and `linux.system_info` data sources[^config-cc-187].
+`perfetto` makes a trace config from the light mode options. It puts each atrace category into the `atrace_categories` of the `linux.ftrace` data source, and each app into its `atrace_apps`. A category with a `/` is an ftrace event, not an atrace category[^config-cc-123][^config-cc-158]. The config has one buffer of the `--buffer` size[^config-cc-158]. It also has the `linux.process_stats` and `linux.system_info` data sources[^config-cc-187].
 
 All app events share the tag `ATRACE_TAG_APP`. Thus a config cannot select app events by category. It turns them on for each app[^ds-atrace].
 
