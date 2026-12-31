@@ -183,7 +183,7 @@ The compatibility framework tools turn one change on or off for one app. The app
 
 Without `--no-kill`, `am compat enable` and `am compat disable` call `PlatformCompat.setOverrides`[^amsc-4255][^amsc-4306]. `setOverrides` adds the override to `CompatConfig`, and then kills the package[^platformcompat-268]. `am compat reset` calls `clearOverride`, and `clearOverride` also kills the package[^amsc-4363][^platformcompat-365]. The next process of the app gets new lists at start. The page of the tools gives the reason for the kill: the override takes effect immediately[^test-debug-toggle].
 
-Since Android 11, the `am` shell command has the `compat` command[^amsc-11-307]. Thus the device prompts of this chapter need Android 11 or higher.
+Since Android 11, the `am` shell command has the `compat` command[^amsc-11-307]. `UUID.fromString` uses the strict parser only on Android 14 (API level 34) or higher[^uuid-253][^android-14-uuid]. Thus the device prompts of this chapter need Android 14 or higher.
 
 <GoDeeper title="who can set an override">
 
