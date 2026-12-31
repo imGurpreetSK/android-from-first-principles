@@ -1,0 +1,511 @@
+---
+title: "Tracing: Perfetto & reading a trace"
+section: Production
+sidebar:
+  order: 1
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { androidx.tracing: "2.0.5" }
+  emulator: { image: "system-images;android-37.0;google_apis;arm64-v8a", revision: 8 }
+sources:
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/LaunchActivityItem.java
+  - https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h
+  - https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc
+  - https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp
+  - https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/traced/probes/ftrace/ftrace_config_muxer.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/perfetto.rc
+  - https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/base_system.mk
+  - https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r1/target/product/base_system.mk
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/perfetto.rc
+  - https://android.googlesource.com/platform/system/core/+/refs/tags/android-12.0.0_r1/libcutils/trace-dev.inc
+  - https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/app/ActivityThread.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/jni/android_os_Trace.cpp
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc
+  - https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt
+  - https://perfetto.dev/docs/getting-started/atrace
+  - https://perfetto.dev/docs/data-sources/atrace
+  - https://perfetto.dev/docs/concepts/service-model
+  - https://perfetto.dev/docs/concepts/buffers
+  - https://perfetto.dev/docs/getting-started/system-tracing
+  - https://perfetto.dev/docs/data-sources/cpu-scheduling
+  - https://perfetto.dev/docs/analysis/trace-processor
+  - https://github.com/google/perfetto/blob/v60.0/tools/trace_processor
+  - https://perfetto.dev/docs/reference/trace-processor-cli
+  - https://developer.android.com/tools/perfetto
+  - https://developer.android.com/topic/performance/tracing/custom-events
+  - https://developer.android.com/guide/topics/manifest/profileable-element
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-11.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
+  - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-13.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
+  - https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-10.0.0_r1/public/shell.te
+rebuild: true
+device: true
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An app can be slow in a way that a log does not explain. A cold start can take seconds, or a frame can come late. To fix the problem, you must know which code ran, on which thread, at what time and for how long. A log line gives one point in time. A trace gives sections: each section has a name, a start, a duration and a thread. A system trace also puts the data of many processes, the system processes included, into one trace[^system-tracing].
+
+An app marks a section with `android.os.Trace`. `Trace.beginSection(name)` starts a section, and `Trace.endSection()` ends it[^trace-java-499]. The Jetpack function `trace("name") { }` puts a section around a block of code. It ends the section when the block completes, so you cannot forget the end[^custom-events].
+
+`endSection()` has no name argument. It ends the most recent section that began. Thus the Javadoc says that the pairs of calls must nest and must run on one thread[^trace-java-499]. A parser must pair each end with its begin. But the events of all threads and all processes go into one global buffer[^gs-atrace-sdk].
+
+This chapter builds a writer and a parser of trace events, and shows where the parser pairs an end with the wrong begin. Then it shows how Android and Perfetto record the events, how the real parser pairs them, and how to read the result.
+
+## Build it naive
+
+The rebuild is a writer and a parser of trace events, in plain Kotlin, in the module `samples/tracing`.
+
+The writer copies the message format of libcutils, the native trace library of Android. libcutils writes a begin event as the text `B|<pid>|<name>`. It writes an end event as `E|<pid>`, with no name[^trace-dev-cpp-72]. The pid is the process ID from `getpid()`[^trace-dev-inc-187]. "The real thing" shows the path from `android.os.Trace` to libcutils.
+
+Each writer gets a pid, a list and a clock. `begin(name)` adds a begin message to the list, and `end()` adds an end message. Each entry also gets the time of the clock. All writers add to one list. The list is a stand-in for the buffer that all events share[^gs-atrace-sdk]. The tests give a fake clock, so that each run gets the same times:
+
+<Snippet file="tracing/src/main/kotlin/NaiveTraceWriter.kt" region="writer" />
+
+The parser reads the list in order and makes slices. A slice has a name, a start time, a duration, a depth and a parent. The pid is the only ID in a message, so the parser keeps one stack of open slices for each pid:
+
+- A begin event pushes a new slice onto the stack. The slice takes its depth from the size of the stack, and its parent from the top of the stack.
+- An end event pops the top slice and sets its duration.
+- If the stack is empty, the parser drops the end event. For example, the begin event came before the trace started. The slice tracker of Perfetto also drops such an end event[^slice-tracker-230].
+
+<Snippet file="tracing/src/main/kotlin/NaiveTraceParser.kt" region="parser" />
+
+Four tests pass. The writer test checks the messages and the times. The sections of one thread nest. The sections of two processes stay apart, because each pid has its own stack. The parser drops an end event that has no open slice.
+
+## Where it breaks
+
+A process has many threads, and all of them write the same pid. The breaking test makes two writers with pid 100. One writer stands in for the main thread, and the other writer stands in for a worker thread of the same process:
+
+<Snippet file="tracing/src/test/kotlin/NaiveTraceParserTest.kt" region="flaw" />
+
+The events come in this order:
+
+1. At t=0, the main thread begins `inflate`.
+2. At t=1, the worker begins `decode`.
+3. At t=2, the main thread ends its section.
+4. At t=5, the worker ends its section.
+
+The parser has one stack for pid 100. `decode` goes on top of `inflate`, so it gets depth 1 and the parent `inflate`. At t=2, the end event of the main thread pops `decode`, so `decode` gets the duration 1. At t=5, the end event of the worker pops `inflate`, so `inflate` gets the duration 5. But on their own threads, `inflate` lasts 2 and `decode` lasts 4, each at depth 0. The test passes, so the flaw occurs.
+
+The cause is the message format. A message has the process ID but no thread ID, and an end event has no name. Thus a parser that reads only the messages cannot know which thread ended a section. libcutils writes the same messages[^trace-dev-cpp-72][^trace-dev-inc-187]. The real parser must get the thread from a different place.
+
+## The real thing
+
+### The app tag controls each call
+
+Each method of the public API of `android.os.Trace` uses one trace tag, `TRACE_TAG_APP`[^trace-java-495]. The tag is bit 12 of a bitmask[^trace-java-80]. `beginSection` first checks if the app tag is on. If the tag is off, the method writes nothing. If the tag is on and the name has more than 127 code units, the method throws `IllegalArgumentException`[^trace-java-499][^trace-java-511]. Thus a long name throws only while a trace records the app.
+
+The native method changes each `\n` and each `|` in the name to a space[^android-os-trace-32]. Then it gives the call to `tracing_perfetto`[^android-os-trace-69]. For the launch app, `tracing_perfetto` gives the call to `atrace_begin` of libcutils. The Go deeper box "The Perfetto SDK backend" tells why. `atrace_begin` writes only if the enabled tags of the process include the tag of the call[^trace-h-179]. While no trace records the app, `beginSection` stops at its first check of the tag, so the native method does not run[^trace-java-511].
+
+The Jetpack function `trace(label) { }` of `androidx.tracing` 2.0.5 calls `beginSection`, runs the block, and calls `endSection` in a `finally` block. Thus the section ends also if the block throws[^androidx-trace-337]. `androidx.tracing` cuts the label to 127 code units before it calls `android.os.Trace.beginSection`, so a long label does not throw[^androidx-trace-60][^androidx-trace-131][^androidx-trace-322].
+
+### perfetto starts a trace
+
+`perfetto` is the command-line tool on the device that records a trace[^dac-perfetto]. In light mode, it takes atrace categories, for example `am` for the activity manager[^atrace-110], and `--app` (`-a`) for the atrace events of an app. `--time` (`-t`) sets the duration, 10 s by default. `--buffer` (`-b`) sets the size of the in-memory ring buffer, 32 MB by default[^dac-perfetto-light][^perfetto-cmd-182]. With `--background-wait` (`-D`), the command returns after all data sources start, or after 30 s[^dac-perfetto-options][^perfetto-cmd-147]. Typically, the output file goes in `/data/misc/perfetto-traces`[^dac-perfetto-options].
+
+Since Android 12, `perfetto` takes `-a` as the short form of `--app`[^perfetto-cmd-12-248]. On Android 10 and 11, use `--app`[^perfetto-cmd-10-240][^perfetto-cmd-11-233]. Since Android 13, `perfetto` has `--background-wait` (`-D`)[^perfetto-cmd-13-215]. On Android 10 to 12, use `--background` (`-d`)[^perfetto-cmd-10-170][^perfetto-cmd-11-147][^perfetto-cmd-12-172]. With `-d`, the command returns at once[^perfetto-cmd-12-172]. It goes to the background before it sends the trace config to the tracing service[^perfetto-cmd-12-657][^perfetto-cmd-12-806]. Thus the trace can miss the first events of the next command.
+
+`perfetto` makes a trace config from the light mode options. It puts each atrace category into the `atrace_categories` of the `linux.ftrace` data source, and each app into its `atrace_apps`. A category with a `/` is an ftrace event, not an atrace category[^config-cc-123][^config-cc-158]. The config has one buffer of the `--buffer` size[^config-cc-158]. It also has the `linux.process_stats` and `linux.system_info` data sources[^config-cc-187].
+
+All app events share the tag `ATRACE_TAG_APP`. Thus a config cannot select app events by category. It turns them on for each app[^ds-atrace].
+
+The tracing service must run on the device. If the system property `persist.traced.enable` is 1, `init` starts the tracing service `traced` and the probes daemon `traced_probes`[^perfetto-rc-76]. A DeviceConfig flag can also set the property[^perfetto-rc-55]. The AOSP system image sets the property to 1 by default[^base-system-561]. Thus `adb shell perfetto` works on the emulator with no setup.
+
+Since Android 11, the AOSP system image sets `persist.traced.enable=1` by default[^base-system-11-360]. On Android 10, `init` also starts `traced` and `traced_probes` only if the property is 1[^perfetto-rc-10-50]. If the property is not 1 on an Android 10 device, run `adb shell setprop persist.traced.enable 1` before a trace. The SELinux policy of Android 10 lets the shell user set this property[^shell-te-10-71].
+
+<GoDeeper title="traced, traced_probes and the buffers">
+
+Perfetto has a tracing service, producers and consumers. The tracing service owns the trace buffers[^service-model-service]. A producer supplies one or more data sources[^service-model-producer]. A consumer sends a trace config to the service and reads the buffers. On Linux and Android, the tracing service is a system daemon, and a consumer is a command-line client[^service-model-service][^service-model-consumer]. `traced` is the session daemon, and `traced_probes` is the daemon of the probes and of ftrace[^system-tracing-first].
+
+With the `linux.ftrace` data source, the kernel keeps its own buffers, one for each CPU. `traced_probes` reads these buffers at intervals, changes the data to protos, and moves the data on to the central buffer of the service. At the end of the trace, the service writes the central buffer to the trace file[^buffers-concepts].
+
+</GoDeeper>
+
+### atrace turns on the app tag in each process
+
+Each process reads its tags from the system property `debug.atrace.tags.enableflags`. It sets the app tag only if its command line, `/proc/self/cmdline`, matches one of the patterns in `debug.atrace.app_0`, `debug.atrace.app_1` and so on. `debug.atrace.app_number` gives the count of the patterns. The match is a glob, with `fnmatch`[^trace-dev-inc-99][^trace-dev-inc-141]. Thus `-a` turns on the app tag only in a process whose command line matches a pattern. A package name has no glob character, so it matches only a command line that is equal to it. Before each check of a tag, a process compares the serial number of the tags property with the last number that it saw. If the number changed, the process reads its tags again[^trace-dev-inc-79][^trace-dev-cpp-46].
+
+An app process starts as a fork of zygote (see [Zygote and the app process](/launch-path/zygote/)). The main thread handles the bind message of the app inside the `am` slice `bindApplication`[^activitythread-2754]. In `handleBindApplication`, it sets the name of the process[^activitythread-8028]. Later, it calls `Trace.setAppTracingAllowed`[^activitythread-8135]. The native method ignores its argument and reloads the tags. A code comment says that an app needs this reload to notice the trace after the fork from zygote[^android-os-trace-108]. Thus, if the app starts during a trace and its process name matches a pattern, its app tag is on after this call. [Components and lifecycle](/launch-path/components-lifecycle/) tells what else `bindApplication` does.
+
+Since Android 12, the app tag depends only on the match of the command line, and the match is a glob[^trace-dev-12-100]. On Android 11, a process read its command line only if `ro.debuggable` was true or the process had called `atrace_set_debuggable(true)`[^trace-dev-11-101][^trace-dev-11-130]. Only an exact name or `*` matched[^trace-dev-11-119]. On Android 11, `handleBindApplication` gave `isProfileableByShell()` to `Trace.setAppTracingAllowed`[^activitythread-11-6526], and the native method called `atrace_set_debuggable`[^android-os-trace-11-85]. Thus, on an Android 11 device with `ro.debuggable` off, a release build needs `<profileable android:shell="true">` for its `Trace` sections. Android 10 has the same need[^androidx-trace-40]. The `<profileable>` docs state this need for the `android.os.Trace` APIs only on Android 11 and lower[^profileable]. The custom events page tells you to make the app profileable[^custom-events]. But on Android 12 and higher, libcutils does not check if the app is profileable[^trace-dev-12-100][^trace-dev-inc-99].
+
+<GoDeeper title="atrace and the system properties">
+
+`traced_probes` runs the atrace tool with the categories and the apps of the trace config: `atrace --async_start [--only_userspace] <categories> -a <app1,app2>`[^ftrace-config-muxer-1041]. The atrace tool writes the apps to `debug.atrace.app_0`, `debug.atrace.app_1` and so on, and their count to `debug.atrace.app_number`[^atrace-605]. Then it writes the tag bitmask, as a hex number, to `debug.atrace.tags.enableflags`[^atrace-813][^atrace-574]. It writes the apps before the tags. Thus, when the serial number of the tags property changes, each process reads the new app list.
+
+When the trace stops, `traced_probes` runs `atrace --async_stop`[^ftrace-config-muxer-1091]. The atrace tool clears `debug.atrace.app_number` and then sets the tags to 0[^atrace-1471][^atrace-826].
+
+The Javadoc of `setAppTracingAllowed` says that the method is a no-op since Android S (Android 12)[^trace-java-203]. But its native method still reloads the tags[^android-os-trace-108].
+
+</GoDeeper>
+
+### Each event is one write to trace_marker
+
+libcutils opens `/sys/kernel/tracing/trace_marker`. If it cannot open that file, it opens `/sys/kernel/debug/tracing/trace_marker`[^trace-dev-cpp-31]. Each event is one text message. These are the main messages[^trace-dev-cpp-72]:
+
+- A begin is `B|<pid>|<name>`, and an end is `E|<pid>`, with no name.
+- An async begin is `S|<pid>|<name>|<cookie>`, and an async end is `F|<pid>|<name>|<cookie>`.
+- A counter is `C|<pid>|<name>|<value>`.
+
+A message has 1024 bytes or less. If a message is longer, libcutils cuts the name. The process writes the message to `trace_marker` with one `write()` call[^trace-dev-inc-47][^trace-dev-inc-187].
+
+Each atrace event formats text and makes one `write()` system call into `trace_marker`. All events share one global ftrace ring buffer[^gs-atrace-sdk]. One event costs 1–10 µs. The write to `trace_marker` is the most expensive part[^ds-atrace].
+
+<GoDeeper title="The Perfetto SDK backend">
+
+In Android 17, each `Trace` call goes through `tracing_perfetto`, which selects a backend. If `shouldPreferAtrace` returns true, `tracing_perfetto` calls libcutils. If not, and the Perfetto SDK category of the tag is on, it writes a track event of the Perfetto SDK[^tracing-perfetto-29]. `isTagEnabled` is true if one or both backends have the tag on[^tracing-perfetto-144].
+
+`shouldPreferAtrace` returns false if atrace has the tag off. It returns true if atrace has the tag on and the Perfetto SDK category is off[^tracing-perfetto-internal-201]. A category is on only if its `enabled` field is true[^tracing-perfetto-internal-167][^tracing-perfetto-internal-223]. A process registers its categories in `registerWithPerfetto`[^tracing-perfetto-internal-234].
+
+`ActivityThread` registers an app with the Perfetto SDK only if a feature flag is on and one of two conditions is true. The package is in an allowlist with `com.google.android.youtube` and `com.google.android.googlequicksearchbox`, or a debug flag is on. A code comment says that the debug flag is never on in the field[^activitythread-1498][^activitythread-337]. Thus the `Trace` calls of the launch app go to atrace.
+
+</GoDeeper>
+
+### The trace keeps the thread of each event
+
+Atrace sends each event to the ftrace ring buffer of the kernel[^gs-atrace]. `traced_probes` reads the kernel buffers and changes the events to protos[^buffers-concepts]. Trace processor reads the `pid` field of each ftrace event[^ftrace-parser-846]. A write to `trace_marker` is a print event. Trace processor gives the pid of the event and the message to the systrace parser[^ftrace-parser-924][^ftrace-parser-1914]. A code comment in that parser says that the pid of a kernel `tracing_mark_write` event is the thread ID of the thread that wrote the event[^systrace-parser-126]. The parser uses the pid of a print event in the same way: it finds the thread of the event from the pid[^systrace-parser-148]. Thus the thread ID does not come from the message. The ftrace event has it.
+
+The systrace parser puts a B event on the track of its thread[^systrace-parser-148]. It puts an E event on the track of the same thread[^systrace-parser-169]. `SliceTracker` keeps one stack of open slices for each track[^slice-tracker-160]. A begin pushes a slice onto the stack of its track. The slice takes its depth from the size of the stack and its parent from the top of the stack[^slice-tracker-181]. An end completes an open slice on the stack of its own track[^slice-tracker-216]. If the stack has no open slice, the tracker drops the end[^slice-tracker-230].
+
+This is the fix for the flaw of the rebuild. The thread comes from the ftrace event, not from the message, and each thread track has its own stack. Thus the interleaved sections of two threads pair correctly.
+
+A sync section must begin and end on one thread, and it shows on a track of that thread[^gs-atrace-sync]. An async section can begin on one thread and end on a different thread. It takes a cookie, which must be unique in the process[^gs-atrace-async]. The systrace parser puts S and F events on a process track. The process, the name and the cookie select the track[^systrace-parser-188]. A counter shows on a track of the process. The counter events of all threads of the process go on that track[^gs-atrace-counters].
+
+### Read a trace
+
+The Perfetto UI opens a trace locally in the browser. By default, it does not upload the trace file. It shows process tracks, and each process track expands into its thread tracks[^system-tracing-viewing]. Its Query (SQL) tab runs SQL on the trace[^system-tracing-querying].
+
+Trace processor loads a trace and shows it as SQL tables[^trace-processor]. Atrace slices are in the `slice` table. To get the thread of a slice, join `thread_track` and `thread`. To get the process of a counter, join `process_counter_track` and `process`[^ds-atrace-sql]. The `query` subcommand runs SQL on a trace file, prints the results and exits. By default, it prints CSV[^tp-cli-query]. The `trace_processor` download is a thin Python wrapper. On first use, it downloads the native binary for your platform[^trace-processor-download]. The wrapper at the release tag `v60.0` downloads trace processor v59.1[^trace-processor-v60]. The device prompts use this wrapper, so that each run uses the same trace processor.
+
+A trace with the scheduler events of ftrace also has a track for each thread, with the state of the thread over time[^cpu-scheduling-ui]. `end_state` tells why a thread stopped on a CPU, for example R (Runnable), R+ (Runnable, preempted), S (Sleeping) or D (Uninterruptible Sleep)[^cpu-scheduling-end-state]. A thread that waits on a condition variable goes into state S and leaves the CPU run queue[^cpu-scheduling-wakeups]. The scheduler events also show when a thread became runnable, and which thread made it runnable[^cpu-scheduling]. Thus, if a slice of the main thread is long, read the state of the thread during the slice. [Threads, executors and ANR](/concurrency/threads-and-anr/) tells why a blocked main thread causes an ANR.
+
+Trace a release build. A debuggable app runs slower, by an amount that changes, so its times are not accurate[^profileable].
+
+## Mental model
+
+A trace section is two text messages, a begin and an end, in one buffer that all processes share. `android.os.Trace` writes a message only if the app tag of the process is on. `perfetto -a <app>` makes atrace write the app to the `debug.atrace.app_N` properties, and each process whose command line matches a `debug.atrace.app_N` pattern turns on its app tag. Each message is one `write()` to `trace_marker`. The message has the process ID, but no thread ID. The ftrace event that holds the message also holds the thread ID. `traced_probes` moves the kernel buffers into the buffer of `traced`, and `traced` writes the trace file. Trace processor puts each begin and each end on the track of its thread, with one stack for each track. Thus a section nests only in the sections of its own thread. An async section uses a cookie and a process track, so it can end on a different thread.
+
+```mermaid
+flowchart LR
+  cmd["perfetto -a app"] --> props["atrace writes debug.atrace properties"]
+  props --> tag{"App tag on in this process?"}
+  call["Trace.beginSection or endSection"] --> tag
+  tag -- no --> none["No write"]
+  tag -- yes --> marker["libcutils writes a text message to trace_marker"]
+  marker --> kernel["Kernel ftrace buffer: message and thread ID"]
+  kernel --> probes["traced_probes"] --> traced["traced writes the trace file"]
+  traced --> tp["Trace processor: one stack for each thread track"]
+  tp --> slices["slice table"]
+```
+
+## Try it
+
+### 1. Give each event a thread ID
+
+Give the rebuild the fix of the real trace: a thread ID for each event, outside the message. Change the rebuild:
+
+1. Add a field `tid` to `Marker`. Give each `NaiveTraceWriter` its own thread ID, for example from a counter of writers. Put the ID in each entry that the writer adds.
+2. In `NaiveTraceParser`, select the stack by `tid`, not by the pid of the message.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :tracing:test
+```
+
+The breaking test fails, because the flaw is gone. Now `inflate` gets the duration 2 and `decode` gets the duration 4, each at depth 0. The other tests pass. The writer test checks only the messages and the times, so the new field does not change its result. The Gradle output includes these lines:
+
+```
+NaiveTraceParserTest > naiveParser_closesWrongSlice_whenTwoThreadsInterleave() FAILED
+    org.opentest4j.AssertionFailedError at NaiveTraceParserTest.kt:74
+
+5 tests completed, 1 failed
+```
+
+Then end a section on a different thread. Add a test in which the main writer begins `load` and the worker writer ends it. The stack of the worker is empty, so the parser drops the end, and `load` stays open. The parser returns no slice for `load`. To fix this, add `beginAsync(name, cookie)` and `endAsync(name, cookie)` to the writer. Make them add `S|<pid>|<name>|<cookie>` and `F|<pid>|<name>|<cookie>`, the messages of libcutils for an async section[^trace-dev-cpp-72]. In the parser, keep the open async slices in a map whose key is the pid, the name and the cookie. The systrace parser selects the track of an async slice by the same three values[^systrace-parser-188].
+
+### 2. Trace two cold starts of the launch app
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `tracing` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installTracingRelease
+```
+
+The flavor has one activity, `TracingActivity`. In `onCreate`, the main thread begins the section `afp.main`, begins the async section `afp.load` with the cookie 1, and sets the counter `afp.items` to 1. Then it starts the thread `afp-worker`, which begins the section `afp.worker`. Two `CountDownLatch` objects make the order of the breaking test: the main thread begins, the worker begins, the main thread ends, and then the worker ends. Before its end, the worker sets `afp.items` to 2 and ends `afp.load`. Then the worker sleeps for 15 s. The content of the activity is one `TextView`.
+
+Record a cold start with only the `am` category:
+
+```sh
+adb shell am force-stop io.github.imgurpreetsk.afp.launchapp.tracing
+adb shell perfetto -D -o /data/misc/perfetto-traces/no-app.pftrace -t 10s am
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.tracing/io.github.imgurpreetsk.afp.launchapp.TracingActivity
+```
+
+After 10 s, copy the trace to your computer:
+
+```sh
+adb pull /data/misc/perfetto-traces/no-app.pftrace
+```
+
+Do the same steps again, with `-a io.github.imgurpreetsk.afp.launchapp.tracing` in the `perfetto` command and the file name `with-app.pftrace`:
+
+```sh
+adb shell am force-stop io.github.imgurpreetsk.afp.launchapp.tracing
+adb shell perfetto -D -o /data/misc/perfetto-traces/with-app.pftrace -t 10s am -a io.github.imgurpreetsk.afp.launchapp.tracing
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.tracing/io.github.imgurpreetsk.afp.launchapp.TracingActivity
+```
+
+After 10 s, copy the second trace:
+
+```sh
+adb pull /data/misc/perfetto-traces/with-app.pftrace
+```
+
+On your computer, download the trace processor wrapper of the release tag `v60.0`. The wrapper needs Python 3[^trace-processor-download]:
+
+```sh
+curl -LO https://raw.githubusercontent.com/google/perfetto/v60.0/tools/trace_processor
+chmod +x trace_processor
+```
+
+Count the slices of the app and the `bindApplication` slices in the first trace:
+
+```sh
+./trace_processor query no-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name ORDER BY name"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"name","n"
+"bindApplication",…
+```
+
+Run the same query on the second trace:
+
+```sh
+./trace_processor query with-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name ORDER BY name"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"name","n"
+"afp.load",1
+"afp.main",1
+"afp.worker",1
+"bindApplication",…
+```
+
+Both traces have `bindApplication`, a slice of the `am` category[^activitythread-2754]. Each process that starts during the trace writes it, so its count can be more than 1. Only `with-app.pftrace` has the `afp.*` slices. The app tag is on only in a process whose command line matches a `debug.atrace.app_N` pattern. The app is a release build. On Android 17, libcutils does not check if the app is debuggable or profileable[^trace-dev-inc-99][^trace-dev-inc-141]. The app process starts during the trace. Its app tag is on after the call to `Trace.setAppTracingAllowed` in `handleBindApplication`[^activitythread-8135][^android-os-trace-108].
+
+Read the sync sections of the app, with their threads:
+
+```sh
+./trace_processor query with-app.pftrace "SELECT t.name AS thread, s.name, s.depth, s.dur FROM slice s JOIN thread_track tt ON s.track_id = tt.id JOIN thread t USING (utid) WHERE s.name GLOB 'afp*' ORDER BY s.ts"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. Replace the … of the main thread name and of the depth of afp.main with the captured values. If one of them changes between runs, keep it as … and add it, with the reason, to the sentence after the block of the async section and the counter. */}
+
+```
+"thread","name","depth","dur"
+"…","afp.main",…,…
+"afp-worker","afp.worker",0,…
+```
+
+The two sync sections are on two thread tracks. `afp.worker` is at depth 0 on the track of `afp-worker`. On the track of the main thread, `afp.main` is in the `am` slice `activityStart`. `LaunchActivityItem.execute` runs `handleLaunchActivity` inside `activityStart`[^launchactivityitem-216], and `handleLaunchActivity` calls `onCreate` of the activity through `performLaunchActivity`[^activitythread-4781][^activitythread-4557]. Thus the depth of `afp.main` is 1 or more. Neither section is the parent of the other, and each section has its true duration. The events came in the order of the breaking test, but the sections pair correctly, because each ftrace event has the thread ID[^systrace-parser-148][^systrace-parser-169].
+
+Read the async section and the counter:
+
+```sh
+./trace_processor query with-app.pftrace "SELECT name, dur FROM slice WHERE name = 'afp.load'"
+./trace_processor query with-app.pftrace "SELECT ts, value FROM counter c JOIN process_counter_track t ON c.track_id = t.id WHERE t.name = 'afp.items' ORDER BY c.ts"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"name","dur"
+"afp.load",…
+
+"ts","value"
+…,1.000000
+…,2.000000
+```
+
+`afp.load` begins on the main thread and ends on the worker. The systrace parser puts it on a process track, not on a thread track[^systrace-parser-188]. Thus the query of the sync sections does not show it. The counter `afp.items` is on a process counter track[^ds-atrace-sql]. The main thread wrote the first value, and the worker wrote the second value. Both values are on one track[^gs-atrace-counters].
+
+In the blocks, the values that change between runs (`ts`, `dur` and the count of `bindApplication`) show as `…`.
+
+### 3. Watch atrace set the app list
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `tracing` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installTracingRelease
+```
+
+Start a background trace of 20 s with the app tag:
+
+```sh
+adb shell perfetto -D -o /data/misc/perfetto-traces/props.pftrace -t 20s am -a io.github.imgurpreetsk.afp.launchapp.tracing
+```
+
+While the trace runs, read the three properties:
+
+```sh
+adb shell getprop debug.atrace.app_number
+adb shell getprop debug.atrace.app_0
+adb shell getprop debug.atrace.tags.enableflags
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+1
+io.github.imgurpreetsk.afp.launchapp.tracing
+0x40
+```
+
+`traced_probes` ran the atrace tool, and the atrace tool wrote these values[^ftrace-config-muxer-1041][^atrace-605][^atrace-813]. `app_number` is 1, and `app_0` is the package name. `enableflags` is the tag bitmask as a hex number[^atrace-574]. The `am` category sets the tag `ATRACE_TAG_ACTIVITY_MANAGER`[^atrace-110], bit 6, which is `0x40`[^trace-h-57].
+
+After the trace ends, run the three commands again. The first command prints an empty line. The other two commands print these lines:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+io.github.imgurpreetsk.afp.launchapp.tracing
+0
+```
+
+When the trace stopped, the atrace tool cleared `app_number` and set the tags to 0[^atrace-826]. `app_0` still holds the package name. But libcutils reads the count of the patterns from `app_number` first, with the default 0, so it reads no pattern[^trace-dev-inc-99]. Each process reads these properties again when the serial number of the tags property changes[^trace-dev-inc-79].
+
+[^system-tracing]: Recording system traces with Perfetto: [https://perfetto.dev/docs/getting-started/system-tracing](https://perfetto.dev/docs/getting-started/system-tracing)
+[^trace-java-499]: Trace.java, lines 499–531: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499)
+[^custom-events]: Define custom events: [https://developer.android.com/topic/performance/tracing/custom-events](https://developer.android.com/topic/performance/tracing/custom-events)
+[^gs-atrace-sdk]: Instrumenting Android apps/platform with atrace, "Should I use Atrace or the Perfetto Tracing SDK?": [https://perfetto.dev/docs/getting-started/atrace#should-i-use-atrace-or-the-perfetto-tracing-sdk](https://perfetto.dev/docs/getting-started/atrace#should-i-use-atrace-or-the-perfetto-tracing-sdk)
+[^trace-dev-cpp-72]: trace-dev.cpp, lines 72–115: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#72](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#72)
+[^trace-dev-inc-187]: trace-dev.inc, lines 187–217: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#187](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#187)
+[^slice-tracker-230]: slice_tracker.cc, lines 230–240: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#230](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#230)
+[^trace-java-495]: Trace.java, lines 495–581: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#495](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#495)
+[^trace-java-80]: Trace.java, line 80: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#80](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#80)
+[^trace-java-511]: Trace.java, lines 511–518: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#511](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#511)
+[^android-os-trace-32]: android_os_Trace.cpp, lines 32–60: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp#32](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp#32)
+[^android-os-trace-69]: android_os_Trace.cpp, lines 69–76: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp#69](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp#69)
+[^trace-h-179]: trace.h, lines 179–194: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h#179](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h#179)
+[^androidx-trace-337]: Trace.android.kt, lines 337–344: [https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#337](https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#337)
+[^androidx-trace-60]: Trace.android.kt, line 60: [https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#60](https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#60)
+[^androidx-trace-131]: Trace.android.kt, lines 131–132: [https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#131](https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#131)
+[^androidx-trace-322]: Trace.android.kt, lines 322–327: [https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#322](https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#322)
+[^dac-perfetto]: perfetto: [https://developer.android.com/tools/perfetto](https://developer.android.com/tools/perfetto)
+[^atrace-110]: atrace.cpp, line 110: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#110](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#110)
+[^dac-perfetto-light]: perfetto, "Light mode": [https://developer.android.com/tools/perfetto#light_mode](https://developer.android.com/tools/perfetto#light_mode)
+[^perfetto-cmd-182]: perfetto_cmd.cc, lines 182–186: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#182](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#182)
+[^dac-perfetto-options]: perfetto, "General options": [https://developer.android.com/tools/perfetto#options](https://developer.android.com/tools/perfetto#options)
+[^perfetto-cmd-147]: perfetto_cmd.cc, lines 147–150: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#147](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#147)
+[^perfetto-cmd-12-248]: perfetto_cmd.cc at android-12.0.0_r1, lines 248–282: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#248](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#248)
+[^perfetto-cmd-10-240]: perfetto_cmd.cc at android-10.0.0_r1, lines 240–257: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#240](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#240)
+[^perfetto-cmd-11-233]: perfetto_cmd.cc at android-11.0.0_r1, lines 233–252: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-11.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#233](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-11.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#233)
+[^perfetto-cmd-13-215]: perfetto_cmd.cc at android-13.0.0_r1, lines 215–218: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-13.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#215](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-13.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#215)
+[^perfetto-cmd-10-170]: perfetto_cmd.cc at android-10.0.0_r1, line 170: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#170](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#170)
+[^perfetto-cmd-11-147]: perfetto_cmd.cc at android-11.0.0_r1, lines 147–148: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-11.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#147](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-11.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#147)
+[^perfetto-cmd-12-172]: perfetto_cmd.cc at android-12.0.0_r1, lines 172–173: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#172](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#172)
+[^perfetto-cmd-12-657]: perfetto_cmd.cc at android-12.0.0_r1, lines 657–658: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#657](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#657)
+[^perfetto-cmd-12-806]: perfetto_cmd.cc at android-12.0.0_r1, line 806: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#806](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc#806)
+[^config-cc-123]: config.cc, lines 123–130: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc#123](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc#123)
+[^config-cc-158]: config.cc, lines 158–173: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc#158](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc#158)
+[^config-cc-187]: config.cc, lines 187–193: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc#187](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/perfetto_cmd/config.cc#187)
+[^ds-atrace]: ATrace: Android system and app trace events: [https://perfetto.dev/docs/data-sources/atrace](https://perfetto.dev/docs/data-sources/atrace)
+[^perfetto-rc-76]: perfetto.rc, lines 76–96: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/perfetto.rc#76](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/perfetto.rc#76)
+[^perfetto-rc-55]: perfetto.rc, lines 55–59: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/perfetto.rc#55](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/perfetto.rc#55)
+[^base-system-561]: base_system.mk, line 561: [https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/base_system.mk#561](https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/base_system.mk#561)
+[^base-system-11-360]: base_system.mk at android-11.0.0_r1, line 360: [https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r1/target/product/base_system.mk#360](https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r1/target/product/base_system.mk#360)
+[^perfetto-rc-10-50]: perfetto.rc at android-10.0.0_r1, lines 50–60: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/perfetto.rc#50](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/perfetto.rc#50)
+[^shell-te-10-71]: shell.te at android-10.0.0_r1, lines 71–73: [https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-10.0.0_r1/public/shell.te#71](https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-10.0.0_r1/public/shell.te#71)
+[^service-model-service]: Service-based model, "Service": [https://perfetto.dev/docs/concepts/service-model#service](https://perfetto.dev/docs/concepts/service-model#service)
+[^service-model-producer]: Service-based model, "Producer": [https://perfetto.dev/docs/concepts/service-model#producer](https://perfetto.dev/docs/concepts/service-model#producer)
+[^service-model-consumer]: Service-based model, "Consumer": [https://perfetto.dev/docs/concepts/service-model#consumer](https://perfetto.dev/docs/concepts/service-model#consumer)
+[^system-tracing-first]: Recording system traces with Perfetto, "Recording your first system trace": [https://perfetto.dev/docs/getting-started/system-tracing#recording-your-first-system-trace](https://perfetto.dev/docs/getting-started/system-tracing#recording-your-first-system-trace)
+[^buffers-concepts]: Buffers and dataflow, "Concepts": [https://perfetto.dev/docs/concepts/buffers#concepts](https://perfetto.dev/docs/concepts/buffers#concepts)
+[^trace-dev-inc-99]: trace-dev.inc, lines 99–138: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#99](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#99)
+[^trace-dev-inc-141]: trace-dev.inc, lines 141–167: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#141](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#141)
+[^trace-dev-inc-79]: trace-dev.inc, lines 79–95: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#79](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#79)
+[^trace-dev-cpp-46]: trace-dev.cpp, lines 46–65: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#46](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#46)
+[^activitythread-2754]: ActivityThread.java, lines 2754–2765: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#2754](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#2754)
+[^activitythread-8028]: ActivityThread.java, line 8028: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8028](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8028)
+[^activitythread-8135]: ActivityThread.java, lines 8135–8138: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8135](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8135)
+[^android-os-trace-108]: android_os_Trace.cpp, lines 108–112: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp#108](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/jni/android_os_Trace.cpp#108)
+[^trace-dev-12-100]: trace-dev.inc at android-12.0.0_r1, lines 100–139: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-12.0.0_r1/libcutils/trace-dev.inc#100](https://android.googlesource.com/platform/system/core/+/refs/tags/android-12.0.0_r1/libcutils/trace-dev.inc#100)
+[^trace-dev-11-101]: trace-dev.inc at android-11.0.0_r1, lines 101–105: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc#101](https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc#101)
+[^trace-dev-11-130]: trace-dev.inc at android-11.0.0_r1, lines 130–133: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc#130](https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc#130)
+[^trace-dev-11-119]: trace-dev.inc at android-11.0.0_r1, line 119: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc#119](https://android.googlesource.com/platform/system/core/+/refs/tags/android-11.0.0_r1/libcutils/trace-dev.inc#119)
+[^activitythread-11-6526]: ActivityThread.java at android-11.0.0_r1, lines 6526–6527: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/app/ActivityThread.java#6526](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/app/ActivityThread.java#6526)
+[^android-os-trace-11-85]: android_os_Trace.cpp at android-11.0.0_r1, lines 85–86: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/jni/android_os_Trace.cpp#85](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/jni/android_os_Trace.cpp#85)
+[^androidx-trace-40]: Trace.android.kt, lines 40–48: [https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#40](https://android.googlesource.com/platform/frameworks/support/+/e6aa4ba482110aeb3a88be5dd78153c8a06fa7e0/tracing/tracing/src/androidMain/kotlin/androidx/tracing/Trace.android.kt#40)
+[^profileable]: `<profileable>`: [https://developer.android.com/guide/topics/manifest/profileable-element](https://developer.android.com/guide/topics/manifest/profileable-element)
+[^ftrace-config-muxer-1041]: ftrace_config_muxer.cc, lines 1041–1069: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/traced/probes/ftrace/ftrace_config_muxer.cc#1041](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/traced/probes/ftrace/ftrace_config_muxer.cc#1041)
+[^atrace-605]: atrace.cpp, lines 605–632: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#605](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#605)
+[^atrace-813]: atrace.cpp, lines 813–821: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#813](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#813)
+[^atrace-574]: atrace.cpp, lines 574–582: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#574](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#574)
+[^ftrace-config-muxer-1091]: ftrace_config_muxer.cc, lines 1091–1103: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/traced/probes/ftrace/ftrace_config_muxer.cc#1091](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/traced/probes/ftrace/ftrace_config_muxer.cc#1091)
+[^atrace-1471]: atrace.cpp, lines 1471–1472: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#1471](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#1471)
+[^atrace-826]: atrace.cpp, lines 826–832: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#826](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#826)
+[^trace-java-203]: Trace.java, lines 203–214: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#203](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#203)
+[^trace-dev-cpp-31]: trace-dev.cpp, lines 31–44: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#31](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#31)
+[^trace-dev-inc-47]: trace-dev.inc, line 47: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#47](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#47)
+[^tracing-perfetto-29]: tracing_perfetto.cpp, lines 29–49: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto.cpp#29](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto.cpp#29)
+[^tracing-perfetto-144]: tracing_perfetto.cpp, lines 144–149: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto.cpp#144](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto.cpp#144)
+[^tracing-perfetto-internal-201]: tracing_perfetto_internal.cpp, lines 201–221: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#201](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#201)
+[^tracing-perfetto-internal-167]: tracing_perfetto_internal.cpp, lines 167–169: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#167](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#167)
+[^tracing-perfetto-internal-223]: tracing_perfetto_internal.cpp, lines 223–232: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#223](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#223)
+[^tracing-perfetto-internal-234]: tracing_perfetto_internal.cpp, lines 234–246: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#234](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/libs/tracing_perfetto/tracing_perfetto_internal.cpp#234)
+[^activitythread-1498]: ActivityThread.java, lines 1498–1509: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1498](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1498)
+[^activitythread-337]: ActivityThread.java, lines 337–342: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#337](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#337)
+[^gs-atrace]: Instrumenting Android apps/platform with atrace: [https://perfetto.dev/docs/getting-started/atrace](https://perfetto.dev/docs/getting-started/atrace)
+[^ftrace-parser-846]: ftrace_parser.cc, lines 846–853: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc#846](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc#846)
+[^ftrace-parser-924]: ftrace_parser.cc, lines 924–927: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc#924](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc#924)
+[^ftrace-parser-1914]: ftrace_parser.cc, lines 1914–1942: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc#1914](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/ftrace/ftrace_parser.cc#1914)
+[^systrace-parser-126]: systrace_parser.cc, lines 126–127: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#126](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#126)
+[^systrace-parser-148]: systrace_parser.cc, lines 148–167: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#148](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#148)
+[^systrace-parser-169]: systrace_parser.cc, lines 169–186: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#169](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#169)
+[^slice-tracker-160]: slice_tracker.cc, lines 160–161: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#160](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#160)
+[^slice-tracker-181]: slice_tracker.cc, lines 181–207: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#181](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#181)
+[^slice-tracker-216]: slice_tracker.cc, lines 216–268: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#216](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#216)
+[^gs-atrace-sync]: Instrumenting Android apps/platform with atrace, "Thread-scoped synchronous slices": [https://perfetto.dev/docs/getting-started/atrace#thread-scoped-synchronous-slices](https://perfetto.dev/docs/getting-started/atrace#thread-scoped-synchronous-slices)
+[^gs-atrace-async]: Instrumenting Android apps/platform with atrace, "Cross-thread async slices": [https://perfetto.dev/docs/getting-started/atrace#cross-thread-async-slices](https://perfetto.dev/docs/getting-started/atrace#cross-thread-async-slices)
+[^systrace-parser-188]: systrace_parser.cc, lines 188–233: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#188](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/systrace/systrace_parser.cc#188)
+[^gs-atrace-counters]: Instrumenting Android apps/platform with atrace, "Counters": [https://perfetto.dev/docs/getting-started/atrace#counters](https://perfetto.dev/docs/getting-started/atrace#counters)
+[^system-tracing-viewing]: Recording system traces with Perfetto, "Viewing your first trace": [https://perfetto.dev/docs/getting-started/system-tracing#viewing-your-first-trace](https://perfetto.dev/docs/getting-started/system-tracing#viewing-your-first-trace)
+[^system-tracing-querying]: Recording system traces with Perfetto, "Querying your first trace": [https://perfetto.dev/docs/getting-started/system-tracing#querying-your-first-trace](https://perfetto.dev/docs/getting-started/system-tracing#querying-your-first-trace)
+[^trace-processor]: Trace Processor (C++): [https://perfetto.dev/docs/analysis/trace-processor](https://perfetto.dev/docs/analysis/trace-processor)
+[^ds-atrace-sql]: ATrace: Android system and app trace events, "SQL": [https://perfetto.dev/docs/data-sources/atrace#sql](https://perfetto.dev/docs/data-sources/atrace#sql)
+[^tp-cli-query]: Trace Processor command-line reference, "query": [https://perfetto.dev/docs/reference/trace-processor-cli#subcommand-query](https://perfetto.dev/docs/reference/trace-processor-cli#subcommand-query)
+[^trace-processor-download]: Trace Processor (C++), "Downloading the shell": [https://perfetto.dev/docs/analysis/trace-processor#downloading-the-shell](https://perfetto.dev/docs/analysis/trace-processor#downloading-the-shell)
+[^trace-processor-v60]: trace_processor at v60.0, lines 33–156: [https://github.com/google/perfetto/blob/v60.0/tools/trace_processor#L33-L156](https://github.com/google/perfetto/blob/v60.0/tools/trace_processor#L33-L156)
+[^cpu-scheduling-ui]: CPU Scheduling events, "UI": [https://perfetto.dev/docs/data-sources/cpu-scheduling#ui](https://perfetto.dev/docs/data-sources/cpu-scheduling#ui)
+[^cpu-scheduling-end-state]: CPU Scheduling events, "Decoding end_state": [https://perfetto.dev/docs/data-sources/cpu-scheduling#decoding-end-state](https://perfetto.dev/docs/data-sources/cpu-scheduling#decoding-end-state)
+[^cpu-scheduling-wakeups]: CPU Scheduling events, "Scheduling wakeups and latency analysis": [https://perfetto.dev/docs/data-sources/cpu-scheduling#scheduling-wakeups-and-latency-analysis](https://perfetto.dev/docs/data-sources/cpu-scheduling#scheduling-wakeups-and-latency-analysis)
+[^cpu-scheduling]: CPU Scheduling events: [https://perfetto.dev/docs/data-sources/cpu-scheduling](https://perfetto.dev/docs/data-sources/cpu-scheduling)
+[^launchactivityitem-216]: LaunchActivityItem.java, lines 216–226: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/LaunchActivityItem.java#216](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/LaunchActivityItem.java#216)
+[^activitythread-4781]: ActivityThread.java, line 4781: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4781](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4781)
+[^activitythread-4557]: ActivityThread.java, lines 4557–4559: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4557](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4557)
+[^trace-h-57]: trace.h, line 57: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h#57](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h#57)
