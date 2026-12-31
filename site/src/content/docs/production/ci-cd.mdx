@@ -93,6 +93,20 @@ Four tests of the rebuild pass:
 
 For these inputs, the real package manager gives the same results. "The real thing" shows the code.
 
+## Where it breaks
+
+The check uses one certificate as the identity of the app for all time. It never reads `pastSigners`. Thus the check cannot accept a new key.
+
+The platform has a format for a key change. APK Signature Scheme v3 adds key rotation: an app can change its signing key in an APK update. For this, v3 adds a proof-of-rotation struct to the APK Signing Block[^apksigning-v3]. The struct is a list of the signing certificates of the app, oldest first. Each certificate in the list signs the next certificate, so each new key has a proof that the older key trusts it. Flags on each node tell for which operations the app still trusts that old certificate[^apksigning-v3-por].
+
+The breaking test gives the check an update after such a key change:
+
+<Snippet file="ci-cd/src/test/kotlin/NaiveUpdateCheckTest.kt" region="rotation" />
+
+Key A signed the installed app. The developer rotated the key from A to B. Key B signs the update, and the past signers of the update hold A with the `INSTALLED_DATA` flag. The update also has a higher `versionCode`. The check refuses the update. The test passes, so the flaw occurs.
+
+With this check, an app keeps its first key for all time. If that key becomes compromised or too weak, the developer cannot replace it. The only other path is a new package name, and then the users install the new version as a new app[^app-signing-considerations].
+
 [^apksigning]: App signing: [https://source.android.com/docs/security/features/apksigning](https://source.android.com/docs/security/features/apksigning)
 [^app-signing-considerations]: Sign your app, "Signing considerations": [https://developer.android.com/studio/publish/app-signing#considerations](https://developer.android.com/studio/publish/app-signing#considerations)
 [^versioning-settings]: Version your app, "Version settings": [https://developer.android.com/studio/publish/versioning#versioningsettings](https://developer.android.com/studio/publish/versioning#versioningsettings)
@@ -102,3 +116,5 @@ For these inputs, the real package manager gives the same results. "The real thi
 [^app-signing-debug]: Sign your app, "Sign your debug build": [https://developer.android.com/studio/publish/app-signing#debug-mode](https://developer.android.com/studio/publish/app-signing#debug-mode)
 [^app-signing-upgrade]: Sign your app, "Upgrade your app signing key": [https://developer.android.com/studio/publish/app-signing#upgrade_key](https://developer.android.com/studio/publish/app-signing#upgrade_key)
 [^signingdetails-114]: SigningDetails.java, lines 114–115: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#114](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#114)
+[^apksigning-v3]: APK signature scheme v3: [https://source.android.com/docs/security/features/apksigning/v3](https://source.android.com/docs/security/features/apksigning/v3)
+[^apksigning-v3-por]: APK signature scheme v3, "Proof-of-rotation and self-trusted-old-certs structs": [https://source.android.com/docs/security/features/apksigning/v3#proof-of-rotation-and-self-trusted-old-certs-structs](https://source.android.com/docs/security/features/apksigning/v3#proof-of-rotation-and-self-trusted-old-certs-structs)
