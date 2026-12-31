@@ -156,7 +156,7 @@ Background dexopt is a job of ART Service that runs the reason `bg-dexopt`[^bgde
 
 This is the second part of the fix for the flaw of the rebuild. The AOT code is in the odex file, so it outlives the process.
 
-At install, the package manager asks ART Service to dexopt the package[^dexopthelper-345]. For a debuggable package or an incremental install, it sets the compiler filter `skip`[^dexopthelper-332][^dexopthelper-386][^dexopthelper-412]. ART Service also gives a debuggable app a safe-mode filter, because the runtime ignores the compiled code of a debuggable app[^dexopter-436]. Thus a debug build runs with no AOT code. Measure startup on a release build.
+At install, the package manager asks ART Service to dexopt the package[^dexopthelper-345]. For a debuggable package or an incremental install, it sets the compiler filter `skip`[^dexopthelper-332][^dexopthelper-386][^dexopthelper-412]. ART Service also gives a debuggable app a safe-mode filter, because the runtime ignores the compiled code of a debuggable app[^dexopter-436]. Thus the code of a debug build has no AOT code. Measure startup on a release build.
 
 Since Android 10, if an app targets Android 10 or higher, ART does not run dex2oat from the app process. ART accepts only OAT files that the system generated. ART does not AOT-compile code from custom class loaders, and it AOT-compiles secondary DEX files in the background[^android-10-oat][^android-10-aot]. Thus for such an app, only the system AOT-compiles its code.
 
@@ -358,7 +358,7 @@ adb shell pm art dump io.github.imgurpreetsk.afp.launchapp.startupPerformance
 
 `-r bg-dexopt` takes only the compiler filter and the priority of the reason `bg-dexopt`. The compilation reason stays `cmdline`[^artshellcommand-317]. `--force-merge-profile` asks for a forced merge[^artshellcommand-338][^dexopter-705]. Without a forced merge, profman updates the reference profile only if the current profiles add at least 100 new methods or 50 new classes[^profile-assistant-93]. This profile is small, so without `--force-merge-profile` the state can stay `verify`.
 
-This prompt follows an app that Play does not install. Its first launch runs with no AOT code. The Baseline Profile helps only after ProfileInstaller copies it and dexopt runs.
+This prompt follows an app that Play does not install. In its first launch, the code of the app has no AOT code. The Baseline Profile helps only after ProfileInstaller copies it and dexopt runs.
 
 [^launch-time-states]: App startup time, "Understand the different app startup states": [https://developer.android.com/topic/performance/issues/launch-time#startup-state](https://developer.android.com/topic/performance/issues/launch-time#startup-state)
 [^launch-time-cold]: App startup time, "Cold start": [https://developer.android.com/topic/performance/issues/launch-time#cold](https://developer.android.com/topic/performance/issues/launch-time#cold)
