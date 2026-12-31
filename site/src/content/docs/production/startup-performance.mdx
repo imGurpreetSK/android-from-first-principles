@@ -83,9 +83,20 @@ The process keeps a hotness counter for each method and a JIT code cache. If the
 
 With `jitThreshold` 2 and three calls of one method, the interpreter runs calls 1 and 2, and call 3 runs compiled code. The test `coldStart_compilesMethod_afterThresholdCalls` asserts these counts. In one process, the rebuild does what a JIT does: a hot method becomes compiled code.
 
+## Where it breaks
+
+The counters and the JIT code cache are fields of `NaiveProcess`. Each cold start creates a new `NaiveProcess`, so each cold start starts with no counts and an empty cache. The breaking test runs the same startup path in two cold starts. The path calls 5 methods, 3 times each:
+
+<Snippet file="startup-performance/src/test/kotlin/NaiveRuntimeTest.kt" region="flaw" />
+
+In each cold start, the interpreter runs the first 2 calls of each method, 10 calls in total. The third call of each method runs compiled code, 5 calls in total. The second cold start gives the same counts as the first. The test passes, so the flaw occurs: the runtime learns nothing in one cold start that helps the next.
+
+ART has the same problem with its JIT data. ART keeps the hotness count of a method in `hotness_count_`, a 16-bit field of its `ArtMethod` object[^art-method-1155]. The JIT also compiles in memory[^bp-overview-benefits]. Without a profile, the first runs after an install or an update interpret code and JIT-compile it[^configure-how-art-works][^bp-overview-benefits].
+
 [^launch-time-states]: App startup time, "Understand the different app startup states": [https://developer.android.com/topic/performance/issues/launch-time#startup-state](https://developer.android.com/topic/performance/issues/launch-time#startup-state)
 [^launch-time-cold]: App startup time, "Cold start": [https://developer.android.com/topic/performance/issues/launch-time#cold](https://developer.android.com/topic/performance/issues/launch-time#cold)
 [^launch-time-ttfd]: App startup time, "Retrieve TTFD": [https://developer.android.com/topic/performance/issues/launch-time#retrieve-TTFD](https://developer.android.com/topic/performance/issues/launch-time#retrieve-TTFD)
 [^jit-workflow]: Implement ART just-in-time compiler, "JIT workflow": [https://source.android.com/docs/core/runtime/jit-compiler#jit-workflow](https://source.android.com/docs/core/runtime/jit-compiler#jit-workflow)
 [^configure-how-art-works]: Configure ART, "How ART works": [https://source.android.com/docs/core/runtime/configure#how_art_works](https://source.android.com/docs/core/runtime/configure#how_art_works)
 [^bp-overview-benefits]: Baseline Profiles overview, "Benefits of Baseline Profiles": [https://developer.android.com/topic/performance/baselineprofiles/overview#benefits-of-baseline-profiles](https://developer.android.com/topic/performance/baselineprofiles/overview#benefits-of-baseline-profiles)
+[^art-method-1155]: art_method.h, lines 1155–1158: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/art_method.h#1155](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/art_method.h#1155)
