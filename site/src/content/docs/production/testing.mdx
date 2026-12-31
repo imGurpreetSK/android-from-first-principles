@@ -125,7 +125,7 @@ The new process binds to its app in `ActivityThread.handleBindApplication`. If t
 
 Then `handleBindApplication` installs the content providers of the app and calls `Instrumentation.onCreate`. A comment gives the order: tests usually start their test thread at this point, after the providers[^activitythread-8289]. After `onCreate`, it calls `callApplicationOnCreate`[^activitythread-8306], and that call runs `Application.onCreate`[^instrumentation-1397].
 
-Since Android 17, an app that targets API level 37 or higher cannot change a static final field by reflection. The call throws `IllegalAccessException`[^bc17-static]. An instrumented test runs in the process of the app. If a test changes a static final field by reflection, run the test on Android 17 with the app at API level 37.
+Since Android 17, an app that targets API level 37 or higher cannot change a static final field by reflection. The call throws `IllegalAccessException`[^bc17-static]. An instrumented test runs in the process of the app. Thus, if the app targets API level 37, a test that changes a static final field by reflection on Android 17 gets this `IllegalAccessException`.
 
 ### The test runs on its own thread
 
