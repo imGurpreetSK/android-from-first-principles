@@ -221,6 +221,23 @@ A staged rollout sends an update to a percentage of users. The percentage does n
 
 In the Google Play Developer API, `edits.insert` makes an edit for an app, `edits.bundles.upload` adds an app bundle to the edit, `edits.validate` checks the edit, and `edits.commit` commits it[^publisher-edits][^publisher-bundles]. A track release names its version codes and a status: `draft`, `inProgress`, `halted` or `completed`. `userFraction` sets the fraction of users of a staged release. You can set it only if the status is `inProgress` or `halted`[^edits-tracks-release][^edits-tracks-status]. The [Testing](/production/testing/) chapter covers the tests that run in CI.
 
+## Mental model
+
+The identity of an app is its signer and the lineage of its past signers, with a flag set for each past signer. A pipeline keeps this identity and makes the `versionCode` greater for each release. Gradle signs the AAB with a key from a signing configuration that reads its secrets from outside the build files. Google Play makes the split APKs from the bundle and signs them with the app signing key. On the device, the package manager installs all split APKs of an app in one session, and each APK must have exactly the same signers. The package manager accepts an update if the update gives `INSTALLED_DATA` to the installed signer, or if the installed app gives `ROLLBACK` to the new signer. The v3.1 or v3 block of the APK holds the lineage with these flags. The package manager also refuses a lower `versionCode`. A key rotation adds the new key to the end of the lineage, and the old key stays in the lineage with its flags.
+
+```mermaid
+flowchart TD
+  ci["CI: Gradle signs the AAB with the key of its signing configuration"] --> play["Google Play: makes split APKs and signs them with the app signing key"]
+  play --> session["Install session: each APK has the same package, versionCode and signers"]
+  session --> sig{"Signer check: INSTALLED_DATA to the installed signer, or ROLLBACK to the new signer"}
+  session --> ver{"versionCode check: not lower than the installed versionCode"}
+  block["v3.1 or v3 block: current signer and lineage with flags"] --> sig
+  sig -- "no" --> f1["INSTALL_FAILED_UPDATE_INCOMPATIBLE"]
+  ver -- "no" --> f2["INSTALL_FAILED_VERSION_DOWNGRADE"]
+  sig -- "yes" --> ok["The update installs if both checks pass"]
+  ver -- "yes" --> ok
+```
+
 [^apksigning]: App signing: [https://source.android.com/docs/security/features/apksigning](https://source.android.com/docs/security/features/apksigning)
 [^app-signing-considerations]: Sign your app, "Signing considerations": [https://developer.android.com/studio/publish/app-signing#considerations](https://developer.android.com/studio/publish/app-signing#considerations)
 [^versioning-settings]: Version your app, "Version settings": [https://developer.android.com/studio/publish/versioning#versioningsettings](https://developer.android.com/studio/publish/versioning#versioningsettings)
