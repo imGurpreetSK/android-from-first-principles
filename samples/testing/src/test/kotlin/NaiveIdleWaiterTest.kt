@@ -39,4 +39,14 @@ class NaiveIdleWaiterTest {
         assertEquals("Hello", screen.label)
     }
     // endregion
+
+    // region flaw
+    @Test
+    fun naiveWaitForIdle_returnsBeforeResult_whenWorkRunsOnBackgroundThread() {
+        screen.click()
+        waiter.waitForIdle()
+        assertEquals("Loading", screen.label)
+        assertEquals(1, worker.pendingJobs) // The job has not run, so it has not posted "Hello".
+    }
+    // endregion
 }
