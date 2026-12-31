@@ -179,7 +179,7 @@ An activity can also leak a registration. At the destroy, `ActivityThread` sched
 2. If `detectLeakedRegistrationObjects()` is on[^strictmode-987], it also reports a StrictMode violation.
 3. It unregisters the receiver.
 
-`LoadedApk` does the same for each `ServiceConnection` that the activity did not unbind[^loadedapk-1777]. The log of step 1 does not need StrictMode, so it shows in each app. Prompt 3 of "Try it" shows it.
+`LoadedApk` does the same for each `ServiceConnection` that the activity did not unbind[^loadedapk-1777]. `LoadedApk` keeps these registrations by `Context`, and the final cleanup removes only the registrations of the activity[^loadedapk-1747][^loadedapk-1777]. Thus `LoadedApk` keeps the activity for such a registration only until the final cleanup. The log of step 1 does not need StrictMode, so it shows in each app. Prompt 3 of "Try it" shows it.
 
 <GoDeeper title="CloseGuard and leaked resources">
 
