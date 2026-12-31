@@ -267,6 +267,23 @@ R8 has its own table of API levels, with minor levels, for example 36.1[^r8-108]
 
 </GoDeeper>
 
+## Mental model
+
+Each version number has one job. The wrapper pins Gradle, and a JDK runs Gradle. AGP checks the Gradle version, and brings KGP, D8 and R8. `compileSdk` sets the APIs that the compiler sees, and AGP warns if it is above the level that AGP recommends. At install, the device compares `minSdk` with its own SDK and `targetSdk` with a floor, and records both values. At run time, `targetSdk` gates behavior changes. At process start, `system_server` decides each change for the app. An override for the package wins. Else, the change is on if `min(targetSdk, platform target SDK)` is at least the level of the change. The app process gets the result as sorted lists, and checks each change in its own memory.
+
+```mermaid
+flowchart TD
+  W["gradlew runs the Gradle version of distributionUrl"] --> A["AGP checks Gradle and brings KGP, D8 and R8"]
+  A --> C["compileSdk: the APIs that the compiler sees"]
+  C --> I["Install: minSdk at most the device SDK, targetSdk at least the floor"]
+  I --> S["Process start: system_server decides each change"]
+  S --> O{"Override for the package?"}
+  O -- "yes" --> R["The override decides"]
+  O -- "no" --> M["On if min(targetSdk, platform target SDK) >= enableSinceTargetSdk"]
+  R --> L["App process: binary search in the sorted change lists"]
+  M --> L
+```
+
 [^wrapper-doc]: Gradle Wrapper: [https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html](https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html)
 [^about-agp]: About Android Gradle plugin: [https://developer.android.com/build/releases/about-agp](https://developer.android.com/build/releases/about-agp)
 [^kgp-apply]: Configure a Gradle project, "Apply the plugin": [https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
