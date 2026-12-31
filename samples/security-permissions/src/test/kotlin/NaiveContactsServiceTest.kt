@@ -25,4 +25,13 @@ class NaiveContactsServiceTest {
     fun ungrantedCaller_getsSecurityException() {
         assertThrows<SecurityException> { transport.send(evil, Request("com.example.evil")) }
     }
+
+    // region flaw
+    @Test
+    fun naiveService_returnsContacts_whenCallerNamesAnotherPackage() {
+        // The evil app sends the call, but it writes the package name of the dialer.
+        val result = transport.send(evil, Request(callerPackage = "com.example.dialer"))
+        assertEquals(contacts, result)
+    }
+    // endregion
 }
