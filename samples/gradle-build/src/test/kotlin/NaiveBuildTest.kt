@@ -25,6 +25,24 @@ class NaiveBuildTest {
         build.run(tasks(), "dex")
         assertEquals(emptyList<String>(), build.run(tasks(), "dex"))
     }
+
+    // region restoredSource
+    @Test
+    fun naiveBuild_skipsCompile_whenSourceRestoredWithOlderTimestamp() {
+        fs.write("Main.kt", "v1")
+        build.run(tasks(), "dex")
+        val v1 = fs["Main.kt"]!! // A saved copy of v1, with its mtime.
+        fs.write("Main.kt", "v2")
+        build.run(tasks(), "dex")
+
+        // cp -p puts back v1 with its old mtime. Main.class is newer, so NaiveBuild skips compile.
+        fs.restore("Main.kt", v1)
+
+        assertEquals(emptyList<String>(), build.run(tasks(), "dex"))
+        // Main.class still comes from v2, but the source is v1.
+        assertEquals("class(v2, DEBUG = true)", fs.text("Main.class"))
+    }
+    // endregion
 }
 
 // region tasks
