@@ -107,6 +107,30 @@ If the app releases UI resources in `onTrimMemory`, put this code in the activit
 
 A leak check must answer one question after the destroy: did ART free the activity? A weak reference can answer it, because it does not keep its referent. A program can register a reference object with a reference queue. Some time after a GC finds that the reachability of the referent changed, ART clears the reference and adds it to the queue[^package-info-63]. This chapter builds a leak watcher on this idea and shows where it breaks. Then it shows how StrictMode, `dumpsys meminfo` and LeakCanary avoid the flaw.
 
+## Build it naive
+
+The rebuild is a leak watcher in plain Kotlin, in the module `samples/memory-leaks`. The app does not control when a real GC runs[^memory-overview-gc], so a test cannot control it either. Thus the rebuild uses a stand-in heap, `FakeHeap`. Only a call to `gc()` frees objects, so the test decides when a GC runs.
+
+`FakeHeap` has a set of roots and a map of strong references. A root stands in for a static field or a local variable of a thread. `gc()` marks each object that a path of strong references from a root reaches. It frees each object that it did not mark, also a cycle of objects that no root reaches. Then it clears each weak reference to a freed object, and puts the reference in its queue:
+
+<Snippet file="memory-leaks/src/main/kotlin/FakeHeap.kt" region="heap" />
+
+The weak reference and the queue stand in for `java.lang.ref.WeakReference` and `java.lang.ref.ReferenceQueue`. `gc()` does not follow a weak reference, so a weak reference does not keep its referent. `poll()` returns a reference that `gc()` put in the queue, or null:
+
+<Snippet file="memory-leaks/src/main/kotlin/FakeHeap.kt" region="reference" />
+
+`FakeActivity` stands in for `Activity`. At the destroy of an activity, `NaiveLeakWatcher.watch()` makes a weak reference to the activity, with the queue of the watcher. Then it checks at once. If the reference still returns the activity, the watcher reports a leak:
+
+<Snippet file="memory-leaks/src/main/kotlin/NaiveLeakWatcher.kt" region="watcher" />
+
+The tests call `watch()` after the framework drops its reference to the activity. StrictMode checks at the same point: `ActivityThread` removes the activity from `mActivities`, and then calls `StrictMode.decrementExpectedActivityCount`[^activitythread-6645].
+
+A test gives the watcher a real leak. A root, the stand-in for a static field, keeps the activity `A1`. The watcher reports `A1`. After a GC, `A1` is still on the heap, so the report is correct:
+
+<Snippet file="memory-leaks/src/test/kotlin/NaiveLeakWatcherTest.kt" region="leak" />
+
+The tests of `FakeHeap` show that `gc()` keeps the objects that the roots reach, frees a cycle that no root reaches, and puts a cleared reference in its queue only one time.
+
 [^memory-overview-gc]: Overview of memory management, "Garbage collection": [https://developer.android.com/topic/performance/memory-overview#gc](https://developer.android.com/topic/performance/memory-overview#gc)
 [^memory-overview]: Overview of memory management: [https://developer.android.com/topic/performance/memory-overview](https://developer.android.com/topic/performance/memory-overview)
 [^package-info-105]: package-info.java, lines 105–108: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105)
