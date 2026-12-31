@@ -43,6 +43,18 @@ class NaiveBuildTest {
         assertEquals("class(v2, DEBUG = true)", fs.text("Main.class"))
     }
     // endregion
+
+    // region parameter
+    @Test
+    fun naiveBuild_skipsTask_whenParameterChanges() {
+        fs.write("Main.kt", "v1")
+        build.run(tasks(debuggable = true), "dex")
+
+        // No file changes, so NaiveBuild skips generateBuildConfig.
+        assertEquals(emptyList<String>(), build.run(tasks(debuggable = false), "dex"))
+        assertEquals("DEBUG = true", fs.text("BuildConfig.java"))
+    }
+    // endregion
 }
 
 // region tasks
