@@ -130,6 +130,13 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the memory-leaks chapter. Its device prompts run installMemoryLeaksRelease.
+        create("memoryLeaks") {
+            dimension = "chapter"
+            applicationIdSuffix = ".memoryLeaks"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
