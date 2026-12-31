@@ -249,6 +249,23 @@ In an Android build, the first build with the configuration cache prints "Calcul
 
 In the debug build type, use static values for the properties that go in the manifest or in resource files. If the build calculates the version code, the version name, resources or another value that changes the manifest, each run needs a full app build. This is also true if the change needs only a hot swap[^optimize-static].
 
+## Mental model
+
+A Gradle build has three phases. In the configuration phase, AGP creates the variants and their tasks, and Gradle connects the tasks by their inputs and outputs into a graph. The configuration cache can skip this phase. In the execution phase, Gradle walks the graph depth first. Before each task, Gradle compares the new state of the task with the record of its last execution: the implementation, the input values, the fingerprints of the input files and the hashes of the outputs. If nothing changed, the task is `UP-TO-DATE`. If the build cache has outputs for the cache key, the task is `FROM-CACHE`. Otherwise, the task runs. Then Gradle stores the new state as the next record. A rule that compares only mtimes has no record, so it misses each change that does not make an input newer than an output.
+
+```mermaid
+flowchart TD
+  config["Configuration phase: AGP creates variants and tasks"] --> tg["Task graph from inputs and outputs"]
+  tg --> pick["Next task in depth-first order"]
+  pick --> compare{"New state equal to the record?"}
+  compare -- yes --> up["UP-TO-DATE"]
+  compare -- no --> cache{"Build cache has the key?"}
+  cache -- yes --> hit["FROM-CACHE"]
+  cache -- no --> run["Run the task action"]
+  hit --> store["Store the new record"]
+  run --> store
+```
+
 [^overview-is-build]: Gradle build overview, "What is a build?": [https://developer.android.com/build/gradle-build-overview#is-build?](https://developer.android.com/build/gradle-build-overview#is-build?)
 [^overview-happens-when]: Gradle build overview, "What happens when a Gradle build runs?": [https://developer.android.com/build/gradle-build-overview#happens-when](https://developer.android.com/build/gradle-build-overview#happens-when)
 [^incremental]: Incremental build: [https://docs.gradle.org/9.8.2/userguide/incremental_build.html](https://docs.gradle.org/9.8.2/userguide/incremental_build.html)
