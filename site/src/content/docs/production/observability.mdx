@@ -210,7 +210,7 @@ Since Android 12 (API level 31), `getTraceInputStream` also gives the tombstone 
 
 ### Android vitals counts from the system
 
-The rates of Android vitals can differ from the rates of a crash reporter in the app. Android vitals data comes from the Android system, so it includes crashes before an SDK starts. Android vitals counts only certified devices, apps from Google Play and users who agreed to share data. It counts issues for each daily active user. For example, Crashlytics counts issues for each app session[^vitals-why]. For most metrics, Play uses the last 28 days of data[^vitals-28].
+The rates of Android vitals can differ from the rates of a crash reporter in the app. Android vitals data comes from the Android system, so it includes crashes before an SDK starts. Android vitals counts only certified devices, apps from Google Play and users who agreed to share data. It counts issues for each daily active user. Other tools can count in a different way. For example, Crashlytics counts issues for each app session[^vitals-why]. For most metrics, Play uses the last 28 days of data[^vitals-28].
 
 A crash is user-perceived if the app shows an activity or runs a foreground service at that time[^vitals-crash]. Only ANRs of the type "Input dispatching timed out" are user-perceived[^vitals-anr]. The [threads-and-anr chapter](/concurrency/threads-and-anr/) shows input dispatch ANRs.
 
