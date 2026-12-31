@@ -154,6 +154,12 @@ In `handleBindApplication`, the app process installs the two lists and its targe
 
 In the app process, a change check is a binary search in the sorted arrays of the process[^appcompat-111]. An entry in the disabled list decides first. Then an entry in the enabled list decides. Then the preloaded rules decide for the targetSdk of the app. If none of these applies, the change is on[^appcompat-131].
 
+Since Android 17, this path has three new steps:
+
+- `ProcessList` also asks for the enabled list[^processlist-2161].
+- `CompatConfig` leaves out of the disabled list each change that the preloaded rules already turn off[^compatconfig-184].
+- The app process checks the preloaded rules[^appcompat-131].
+
 The fields of `AppCompatCallbacks` that hold the lists are final[^appcompat-34]. Thus a new override has an effect only in a new process.
 
 <GoDeeper title="the rules that Zygote preloads">
