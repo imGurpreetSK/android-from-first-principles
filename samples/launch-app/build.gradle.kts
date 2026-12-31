@@ -130,6 +130,15 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the testing chapter. Its device prompts run installInstrumentedTestingRelease.
+        // AGP rejects a flavor name that starts with "test", so the name is not the chapter slug.
+        create("instrumentedTesting") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".instrumentedTesting"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
