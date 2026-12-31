@@ -58,3 +58,20 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+## The problem
+
+A launch is a cold start, a warm start or a hot start. In a cold start, the system creates the app process, and the app starts from scratch. A cold start has the most work, and Google tells you to optimize for it[^launch-time-states][^launch-time-cold]. The time to the first frame is the time to initial display (TTID). The [first-frame chapter](/launch-path/first-frame/) follows a cold start to that frame. If the app calls `reportFullyDrawn`, the system also reports the time to full display (TTFD)[^launch-time-ttfd].
+
+The APK holds the code of the app as DEX bytecode, as the [APK chapter](/launch-path/apk/) shows. ART can run a method in three states: in the interpreter, as JIT code or as AOT code[^jit-workflow]. dex2oat makes AOT code from the APK, before the app runs. The JIT makes JIT code while the app runs[^configure-how-art-works].
+
+If a method has no AOT code, the interpreter runs it. If the method runs often, the JIT compiles it[^configure-how-art-works]. The JIT compiles in memory[^bp-overview-benefits]. When the process dies, its memory goes, so the next cold start interprets the same methods again. After an install or an update, the app does not run at full speed until ART optimizes the new code paths[^bp-overview-benefits].
+
+This chapter builds a runtime with only a JIT and shows where it breaks. Then it shows how ART keeps what a process learns: a profile on disk, and AOT code that dexopt compiles from the profile. It also shows how Baseline Profiles help the first launch, and how R8 changes the code that ART loads.
+
+[^launch-time-states]: App startup time, "Understand the different app startup states": [https://developer.android.com/topic/performance/issues/launch-time#startup-state](https://developer.android.com/topic/performance/issues/launch-time#startup-state)
+[^launch-time-cold]: App startup time, "Cold start": [https://developer.android.com/topic/performance/issues/launch-time#cold](https://developer.android.com/topic/performance/issues/launch-time#cold)
+[^launch-time-ttfd]: App startup time, "Retrieve TTFD": [https://developer.android.com/topic/performance/issues/launch-time#retrieve-TTFD](https://developer.android.com/topic/performance/issues/launch-time#retrieve-TTFD)
+[^jit-workflow]: Implement ART just-in-time compiler, "JIT workflow": [https://source.android.com/docs/core/runtime/jit-compiler#jit-workflow](https://source.android.com/docs/core/runtime/jit-compiler#jit-workflow)
+[^configure-how-art-works]: Configure ART, "How ART works": [https://source.android.com/docs/core/runtime/configure#how_art_works](https://source.android.com/docs/core/runtime/configure#how_art_works)
+[^bp-overview-benefits]: Baseline Profiles overview, "Benefits of Baseline Profiles": [https://developer.android.com/topic/performance/baselineprofiles/overview#benefits-of-baseline-profiles](https://developer.android.com/topic/performance/baselineprofiles/overview#benefits-of-baseline-profiles)
