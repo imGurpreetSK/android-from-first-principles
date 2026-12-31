@@ -87,7 +87,20 @@ If the test runs the job of the worker before the wait, the result arrives. The 
 
 <Snippet file="testing/src/test/kotlin/NaiveIdleWaiterTest.kt" region="manual" />
 
+## Where it breaks
+
+In the manual test, the test runs the background thread. In a real app, the test does not control that thread. The breaking test clicks and then waits, as a real test does:
+
+<Snippet file="testing/src/test/kotlin/NaiveIdleWaiterTest.kt" region="flaw" />
+
+The test passes, so the flaw occurs. After the click, the main queue has no message, and the job is still in the worker. Thus `waitForIdle` returns at once, and the label is still "Loading". The worker holds 1 job. That job has not run, so it has not posted "Hello". At this point, an assertion that the label is "Hello" fails. On a device, the background thread runs at its own speed. There, the same test passes only if the thread completes the job before the assertion. Background work can make a test fail, because the test asserts before the UI is ready[^stability-prevent].
+
+The platform has the same flaw. `Instrumentation.waitForIdleSync` adds an `IdleHandler` to the main `MessageQueue`. Then it posts an empty `Runnable` to the main thread and blocks until the handler runs[^instrumentation-473]. When the queue calls the handler, the handler wakes the test thread[^instrumentation-2711]. The queue calls its idle handlers when it has no due message, as the [Main thread](/launch-path/main-thread/) chapter shows. Thus `waitForIdleSync` sees only the main queue, as `NaiveIdleWaiter` does. Prompt 2 of "Try it" shows `waitForIdleSync` return on a device while a background thread still works.
+
 [^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
 [^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
 [^stability]: Big test stability: [https://developer.android.com/training/testing/instrumented-tests/stability](https://developer.android.com/training/testing/instrumented-tests/stability)
 [^stability-synch]: Big test stability, "Test synchronization": [https://developer.android.com/training/testing/instrumented-tests/stability#synch](https://developer.android.com/training/testing/instrumented-tests/stability#synch)
+[^stability-prevent]: Big test stability, "Prevent synchronization issues": [https://developer.android.com/training/testing/instrumented-tests/stability#prevent-synchronization](https://developer.android.com/training/testing/instrumented-tests/stability#prevent-synchronization)
+[^instrumentation-473]: Instrumentation.java, lines 473–480: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#473](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#473)
+[^instrumentation-2711]: Instrumentation.java, lines 2711–2731: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2711](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2711)
