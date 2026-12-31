@@ -130,6 +130,14 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the observability chapter. Its device prompts run installObservabilityRelease.
+        create("observability") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".observability"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
