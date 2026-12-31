@@ -50,6 +50,7 @@ sources:
   - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-11.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
   - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-12.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
   - https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-13.0.0_r1/src/perfetto_cmd/perfetto_cmd.cc
+  - https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-10.0.0_r1/public/shell.te
 rebuild: true
 device: true
 drafted: ai
@@ -128,7 +129,7 @@ All app events share the tag `ATRACE_TAG_APP`. Thus a config cannot select app e
 
 The tracing service must run on the device. If the system property `persist.traced.enable` is 1, `init` starts the tracing service `traced` and the probes daemon `traced_probes`[^perfetto-rc-76]. A DeviceConfig flag can also set the property[^perfetto-rc-55]. The AOSP system image sets the property to 1 by default[^base-system-561]. Thus `adb shell perfetto` works on the emulator with no setup.
 
-Since Android 11, the AOSP system image sets `persist.traced.enable=1` by default[^base-system-11-360]. On Android 10, `init` also starts `traced` and `traced_probes` only if the property is 1[^perfetto-rc-10-50]. If the property is not 1 on an Android 10 device, run `adb shell setprop persist.traced.enable 1` before a trace.
+Since Android 11, the AOSP system image sets `persist.traced.enable=1` by default[^base-system-11-360]. On Android 10, `init` also starts `traced` and `traced_probes` only if the property is 1[^perfetto-rc-10-50]. If the property is not 1 on an Android 10 device, run `adb shell setprop persist.traced.enable 1` before a trace. The SELinux policy of Android 10 lets the shell user set this property[^shell-te-10-71].
 
 <GoDeeper title="traced, traced_probes and the buffers">
 
@@ -437,6 +438,7 @@ When the trace stopped, the atrace tool cleared `app_number` and set the tags to
 [^base-system-561]: base_system.mk, line 561: [https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/base_system.mk#561](https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/base_system.mk#561)
 [^base-system-11-360]: base_system.mk at android-11.0.0_r1, line 360: [https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r1/target/product/base_system.mk#360](https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r1/target/product/base_system.mk#360)
 [^perfetto-rc-10-50]: perfetto.rc at android-10.0.0_r1, lines 50–60: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/perfetto.rc#50](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-10.0.0_r1/perfetto.rc#50)
+[^shell-te-10-71]: shell.te at android-10.0.0_r1, lines 71–73: [https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-10.0.0_r1/public/shell.te#71](https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-10.0.0_r1/public/shell.te#71)
 [^service-model-service]: Service-based model, "Service": [https://perfetto.dev/docs/concepts/service-model#service](https://perfetto.dev/docs/concepts/service-model#service)
 [^service-model-producer]: Service-based model, "Producer": [https://perfetto.dev/docs/concepts/service-model#producer](https://perfetto.dev/docs/concepts/service-model#producer)
 [^service-model-consumer]: Service-based model, "Consumer": [https://perfetto.dev/docs/concepts/service-model#consumer](https://perfetto.dev/docs/concepts/service-model#consumer)
