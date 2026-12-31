@@ -130,6 +130,54 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the security-permissions chapter. Its device prompts run installSecurityPermissionsRelease.
+        create("securityPermissions") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".securityPermissions"
+            // The baseline of the chapter is Android 17 (API level 37). At 37, the split from INTERNET to ACCESS_LOCAL_NETWORK does not apply.
+            targetSdk = 37
+        }
+        // The app of the observability chapter. Its device prompts run installObservabilityRelease.
+        create("observability") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".observability"
+            // ApplicationExitInfo, setProcessStateSummary and getHistoricalProcessExitReasons need API level 30.
+            minSdk = 30
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the tracing chapter. Its device prompts run installTracingRelease.
+        create("tracing") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath.
+            applicationIdSuffix = ".tracing"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the memory-leaks chapter. Its device prompts run installMemoryLeaksRelease.
+        create("memoryLeaks") {
+            dimension = "chapter"
+            applicationIdSuffix = ".memoryLeaks"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the startup-performance chapter. Its device prompts run installStartupPerformanceRelease. Its Baseline Profile rules are in src/startupPerformance/baselineProfiles/.
+        create("startupPerformance") {
+            dimension = "chapter"
+            applicationIdSuffix = ".startupPerformance"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
+        // The app of the toolchain-versions chapter. Its device prompts run installToolchainVersionsRelease.
+        create("toolchainVersions") {
+            dimension = "chapter"
+            // A separate package, so that the am compat overrides of the chapter never change launchPath.
+            applicationIdSuffix = ".toolchainVersions"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
         // The app of the testing chapter. Its device prompts run installInstrumentedTestingRelease.
         // AGP rejects a flavor name that starts with "test", so the name is not the chapter slug.
         create("instrumentedTesting") {
@@ -156,4 +204,6 @@ dependencies {
     // The version of the checked stamp of the files-and-datastore chapter. datastore-preferences 1.3.0 asks for kotlin-stdlib 2.2.20, so the second line sets 2.4.21, the Kotlin version of samples/.
     "filesAndDatastoreImplementation"("androidx.datastore:datastore-preferences:1.3.0")
     "filesAndDatastoreImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    // The version of the checked stamp of the startup-performance chapter.
+    "startupPerformanceImplementation"("androidx.profileinstaller:profileinstaller:1.4.1")
 }
