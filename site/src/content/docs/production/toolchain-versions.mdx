@@ -98,6 +98,22 @@ The three API levels control three different things. An error text of AGP gives 
 
 Thus the system must answer one question for each app and each change: is change C on for app A on this device? This chapter builds a naive answer and shows where it breaks. Then it shows the real code, and the build-side checks of the other versions.
 
+## Build it naive
+
+The rebuild is a compat gate in plain Kotlin, in the module `samples/toolchain-versions`. Three data classes stand in for the platform types. A change has an ID, a name and `enableSinceTargetSdk`, the lowest targetSdk for which the change is on. An app has a package name and a targetSdk. The device has its platform SDK:
+
+<Snippet file="toolchain-versions/src/main/kotlin/NaiveCompatGate.kt" region="types" />
+
+The naive gate compares the targetSdk of the app with the level of the change:
+
+<Snippet file="toolchain-versions/src/main/kotlin/NaiveCompatGate.kt" region="gate" />
+
+The gate gets the device as a parameter, but it does not read it.
+
+The two normal tests pass. The first test uses the change of the device prompts: `ENABLE_STRICT_VALIDATION`, ID 263076149[^uuid-235]. This change is on for apps that target Android 14 (API level 34) or higher[^android-14-uuid]. An app that targets 37 gets the change. The second test gives a change of level 37 to an app that targets 36. That app does not get the change.
+
+Since Android 11, `system_server` decides each targetSdk-gated change in `CompatChange.isEnabled`. The Android 11 rule compares only the targetSdk of the app with the change: `app.targetSdkVersion > getEnableAfterTargetSdk()`[^compatchange-11-141]. `enableAfterTargetSdk` is one less than the lowest level of the change. For example, a change for targetSdk 33 or higher has `enableAfterTargetSdk=32`[^test-debug-identify-adb]. Thus the Android 11 rule is the rule of the rebuild.
+
 [^wrapper-doc]: Gradle Wrapper: [https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html](https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html)
 [^about-agp]: About Android Gradle plugin: [https://developer.android.com/build/releases/about-agp](https://developer.android.com/build/releases/about-agp)
 [^kgp-apply]: Configure a Gradle project, "Apply the plugin": [https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
@@ -108,3 +124,7 @@ Thus the system must answer one question for each app and each change: is change
 [^uses-sdk]: `<uses-sdk>`: [https://developer.android.com/guide/topics/manifest/uses-sdk-element](https://developer.android.com/guide/topics/manifest/uses-sdk-element)
 [^test-debug]: Compatibility framework tools: [https://developer.android.com/guide/app-compatibility/test-debug](https://developer.android.com/guide/app-compatibility/test-debug)
 [^test-debug-identify-dev]: Compatibility framework tools, "Identify enabled changes using developer options": [https://developer.android.com/guide/app-compatibility/test-debug#identify-dev-options](https://developer.android.com/guide/app-compatibility/test-debug#identify-dev-options)
+[^uuid-235]: UUID.java, lines 235–237: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/util/UUID.java#235](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/util/UUID.java#235)
+[^android-14-uuid]: Android 14 behavior changes for apps that target Android 14, "OpenJDK 17 updates": [https://developer.android.com/about/versions/14/behavior-changes-14#core-libraries](https://developer.android.com/about/versions/14/behavior-changes-14#core-libraries)
+[^compatchange-11-141]: CompatChange.java at android-11.0.0_r1, lines 141–152: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#141)
+[^test-debug-identify-adb]: Compatibility framework tools, "Identify enabled changes using ADB": [https://developer.android.com/guide/app-compatibility/test-debug#identify-adb](https://developer.android.com/guide/app-compatibility/test-debug#identify-adb)
