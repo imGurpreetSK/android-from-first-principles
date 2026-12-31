@@ -117,6 +117,16 @@ The tests install two apps. `com.example.dialer` requests `READ_CONTACTS`, and t
 
 Four tests check normal calls. The manager grants a normal permission at install, and it grants a dangerous permission only after `userGrants`. The dialer gets the contacts. If the evil app names its own package, it gets a `SecurityException`.
 
+## Where it breaks
+
+The breaking test sends a request from `com.example.evil` through the transport. The request names the package of the dialer:
+
+<Snippet file="security-permissions/src/test/kotlin/NaiveContactsServiceTest.kt" region="flaw" />
+
+The test passes, so the flaw occurs: the evil app gets the contacts with no grant. `FakeTransport` wrote the real UID of the evil app into the request, but the service did not read it. The service took the identity of the caller from `callerPackage`, and the caller writes that value.
+
+A permission check is only as strong as the identity that it checks. If the identity comes from the request, each app can use the grants of each other app. The service must take the identity from a source that the caller cannot change.
+
 [^app-sandbox]: Application Sandbox: [https://source.android.com/docs/security/app-sandbox](https://source.android.com/docs/security/app-sandbox)
 [^installd-852]: InstalldNativeService.cpp, lines 852–877: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852)
 [^permissions-md-definitions]: Permissions.md, "Definitions": [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions)
