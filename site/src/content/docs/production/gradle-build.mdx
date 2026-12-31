@@ -148,7 +148,7 @@ If a successor is still in the current path of the walk, the graph has a cycle. 
 
 ### Gradle keeps a record of each task
 
-For Gradle, a task is a mutable unit of work[^taskexecution-106]. The task gives Gradle its state:
+A task gives Gradle its state:
 
 - its implementation: the task class and the implementation of each task action[^taskexecution-332]
 - the values of its input properties, and its input file properties[^taskexecution-342]
@@ -321,7 +321,6 @@ The new test passes, because the cache gives back the outputs, as `FROM-CACHE` d
 [^lazy-task-deps]: Configuring Tasks Lazily, "Working with task inputs and outputs": [https://docs.gradle.org/9.8.2/userguide/lazy_configuration.html#working_with_task_dependencies_in_lazy_properties](https://docs.gradle.org/9.8.2/userguide/lazy_configuration.html#working_with_task_dependencies_in_lazy_properties)
 [^determineexecutionplanaction-157]: DetermineExecutionPlanAction.java, lines 157–200: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L157-L200](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L157-L200)
 [^determineexecutionplanaction-287]: DetermineExecutionPlanAction.java, lines 287–295: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L287-L295](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L287-L295)
-[^taskexecution-106]: TaskExecution.java, line 106: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L106](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L106)
 [^taskexecution-332]: TaskExecution.java, lines 332–339: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L332-L339](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L332-L339)
 [^taskexecution-342]: TaskExecution.java, lines 342–367: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L342-L367](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L342-L367)
 [^taskexecution-370]: TaskExecution.java, lines 370–382: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L370-L382](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L370-L382)
