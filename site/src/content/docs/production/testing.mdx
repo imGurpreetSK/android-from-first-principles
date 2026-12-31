@@ -1,0 +1,446 @@
+---
+title: "Testing"
+section: Production
+sidebar:
+  order: 8
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { agp: "9.5.0", androidx.test.espresso: "3.7.0", androidx.test.orchestrator: "1.6.1", androidx.test.runner: "1.7.0", kotlinx.coroutines: "1.11.0" }
+  emulator: { image: "system-images;android-37.0;google_apis;arm64-v8a", revision: 8 }
+sources:
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Am.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/TestLooperManager.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/TestLooperManager.java
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java
+  - https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java
+  - https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java
+  - https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java
+  - https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/IdlingResourceRegistry.java
+  - https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java
+  - https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java
+  - https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt
+  - https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestBuilders.kt
+  - https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestDispatchers.kt
+  - https://developer.android.com/training/testing/fundamentals
+  - https://developer.android.com/training/testing/local-tests
+  - https://developer.android.com/training/testing/local-tests/robolectric
+  - https://developer.android.com/training/testing/instrumented-tests
+  - https://developer.android.com/training/testing/instrumented-tests/stability
+  - https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner
+  - https://developer.android.com/training/testing/espresso
+  - https://developer.android.com/training/testing/espresso/idling-resource
+  - https://developer.android.com/kotlin/coroutines/test
+  - https://developer.android.com/develop/ui/compose/testing/synchronization
+  - https://developer.android.com/about/versions/17/changes/messagequeue
+  - https://developer.android.com/about/versions/17/behavior-changes-17
+  - https://developer.android.com/about/versions/12/behavior-changes-all
+  - https://developer.android.com/jetpack/androidx/releases/test
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-10.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java
+rebuild: true
+device: true
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+Android tests run in one of two places. A local test runs on the development machine. An instrumented test runs on an Android device or an emulator. The app and a test app are both on the device. The test app injects commands and reads the state of the app[^fundamentals-where]. Instrumented tests get an instance of `Instrumentation`, and the name of the tests comes from this class[^instrumented-tests].
+
+A UI test sends an event, waits, and then asserts on the UI. The wait is the difficult step. After an event, the app can change one text, or it can create a whole activity again. The test must wait until the app completes its reaction. If a test does not have deterministic behavior, the test is flaky[^stability]. A sleep is not a fix. A sleep makes a test slow or flaky, because the same test needs different times in different environments[^stability-synch].
+
+Thus Compose and Espresso wait until the UI is idle before the next action or assertion[^stability]. But a wait knows only the work that it can see. If the app does work that the wait cannot see, the wait returns too early, and the assertion reads the old UI. This chapter builds a naive wait and shows the work that it cannot see. Then it follows the real path: `am instrument`, the `Instrumentation` object in the app process, and the wait of Espresso.
+
+## Build it naive
+
+The rebuild is plain Kotlin, in the module `samples/testing`. It has no threads and no Android types. It has four parts: a stand-in for the main looper, a stand-in for a background thread, a screen and a wait.
+
+`FakeMainLooper` is a stand-in for the main `Looper` and its queue. Each message has a `when` time and a `Runnable`. The looper keeps the messages in order of `when`. Messages with the same `when` run in the order in which the code posted them. The clock is virtual, and only the test moves it. Thus no test waits for real time:
+
+<Snippet file="testing/src/main/kotlin/Fakes.kt" region="looper" />
+
+`ScriptedWorker` is a stand-in for a background thread. It keeps each job until the test runs it. Thus the test sets the order of the two threads, and each run of a test gives the same result:
+
+<Snippet file="testing/src/main/kotlin/Fakes.kt" region="worker" />
+
+`GreetingScreen` is a screen with one label. A click sets the label to "Loading" and gives a job to the worker, for example a load from the network. The label belongs to the main thread, so the job posts the new label "Hello" to the main looper:
+
+<Snippet file="testing/src/main/kotlin/GreetingScreen.kt" region="screen" />
+
+`NaiveIdleWaiter` is the wait. It runs the due messages of the main queue until the queue has no due message. Then it returns. If a message posts a new message with `post`, the new message is also due, so the wait runs it too. The wait returns also if the queue has a message that is due later. Thus "idle" means "no due message", not "no message". The test `waitForIdle_doesNotRunMessage_thatIsDueLater` shows this with `postDelayed(100)`. This is the wait:
+
+<Snippet file="testing/src/main/kotlin/NaiveIdleWaiter.kt" region="wait" />
+
+The rebuild has one thread, so the wait runs the main messages itself. On a device, the main thread runs them, and the wait only blocks until the main queue is idle.
+
+If the test runs the job of the worker before the wait, the result arrives. The job posts "Hello", the wait runs that message, and the label is "Hello":
+
+<Snippet file="testing/src/test/kotlin/NaiveIdleWaiterTest.kt" region="manual" />
+
+## Where it breaks
+
+In the manual test, the test runs the background thread. In a real app, the test does not control that thread. The breaking test clicks and then waits, as a real test does:
+
+<Snippet file="testing/src/test/kotlin/NaiveIdleWaiterTest.kt" region="flaw" />
+
+The test passes, so the flaw occurs. After the click, the main queue has no message, and the job is still in the worker. Thus `waitForIdle` returns at once, and the label is still "Loading". The worker holds 1 job. That job has not run, so it has not posted "Hello". At this point, an assertion that the label is "Hello" fails. On a device, the background thread runs at its own speed. There, a test that asserts "Hello" passes only if the thread completes the job before the assertion. Background work can make a test fail, because the test asserts before the UI is ready[^stability-prevent].
+
+The platform has the same flaw. `Instrumentation.waitForIdleSync` adds an `IdleHandler` to the main `MessageQueue`. Then it posts an empty `Runnable` to the main thread and blocks until the handler runs[^instrumentation-473]. When the queue calls the handler, the handler wakes the test thread[^instrumentation-2711]. The queue calls its idle handlers when it has no due message, as the [Main thread](/launch-path/main-thread/) chapter shows. Thus `waitForIdleSync` sees only the main queue, as `NaiveIdleWaiter` does. Prompt 2 of "Try it" shows `waitForIdleSync` return on a device while a background thread still works.
+
+## The real thing
+
+### `am instrument` asks AMS for a run
+
+A run of instrumented tests starts with the shell command `am instrument`. The `am` command reads the options of `am instrument`: `-w` makes the command wait for the end of the run, `-r` sets the raw mode, and `--no-restart` sets the option of the same name. Then `am` runs `Instrument` with the component name of the instrumentation[^am-156]. If the command waits, `Instrument` makes a watcher and a `UiAutomationConnection`[^instrument-482]. It calls `IActivityManager.startInstrumentation` with both[^instrument-547]. Then it waits for the watcher until the run ends[^instrument-553][^instrument-410].
+
+In raw mode, `am instrument` prints each status report as lines. Each key of the report gets one line `INSTRUMENTATION_STATUS: <key>=<value>`, in sorted order of the keys. Then the line `INSTRUMENTATION_STATUS_CODE: <code>` follows[^instrument-146][^instrument-181]. At the end of the run, each result key gets one line `INSTRUMENTATION_RESULT: <key>=<value>`. Then the line `INSTRUMENTATION_CODE: <code>` follows[^instrument-202].
+
+`startInstrumentation` of `ActivityManagerService` (AMS) does these steps:
+
+1. It reads the `InstrumentationInfo` of the component and the `ApplicationInfo` of its target package[^ams-15328].
+2. It compares the signatures of the test package and the target package. If they do not match, it refuses the request with a `SecurityException`. The check also passes if `checkSignatures` returns `SIGNATURE_FIRST_NOT_SIGNED`. On a debuggable build, a request from root gets only a warning by default[^ams-15355]. In Android 10 and 11, if the signatures do not match, AMS refuses the request on each build, also a request from root[^ams-10-15733][^ams-11-16907]. In Android 12, if the signatures do not match, AMS refuses the request only on a build that is not debuggable[^ams-12-13766]. Since Android 13, AMS also refuses this request on a debuggable build, but a request from root gets only the warning by default[^ams-13-14585].
+3. If the request does not have `--no-restart`, AMS force-stops the target package with the reason "start instr". Then it starts a new process of the target app with `addAppLocked`[^ams-15456].
+4. It marks the process with the `ActiveInstrumentation` of the run[^ams-15474].
+
+Thus, by default, each run starts in a new process of the app.
+
+### The test code loads into the app process
+
+The new process binds to its app in `ActivityThread.handleBindApplication`. If the process starts for an instrumentation, `handleBindApplication` reads the `InstrumentationInfo` before it makes the app context. A comment gives the reason: the instrumentation info affects the class loader[^activitythread-8158]. `prepareInstrumentation` keeps the code paths of the test package and of the app[^activitythread-8551].
+
+`LoadedApk.makePaths` makes the list of code paths for a class loader. If the APK is the test APK or the app APK of the instrumentation, the list has the test APK first and the app APK second. If the two paths are the same, the list has the path one time[^loadedapk-672]. A comment calls this "a bit of a hack to inject instrumentation into the system"[^loadedapk-650]. Thus the test classes and the app classes load in one class loader, and a test can call app classes directly.
+
+`initInstrumentation` makes a `LoadedApk` for the test package, with the class loader of the app as its base loader[^activitythread-8576][^activitythread-3337]. It loads the instrumentation class with the class loader of the test context and makes an instance. Then it calls `init` on the instance[^activitythread-8586]. `init` keeps the `Handler` and the `MessageQueue` of the main thread in fields[^instrumentation-2400]. If the process does not start for an instrumentation, `handleBindApplication` makes a plain `Instrumentation` object[^activitythread-8222].
+
+Then `handleBindApplication` installs the content providers of the app and calls `Instrumentation.onCreate`. A comment gives the order: tests usually start their test thread at this point, after the providers[^activitythread-8289]. After `onCreate`, it calls `callApplicationOnCreate`[^activitythread-8306], and that call runs `Application.onCreate`[^instrumentation-1397].
+
+Since Android 17, an app that targets API level 37 or higher cannot change a static final field by reflection. The call throws `IllegalAccessException`[^bc17-static]. An instrumented test runs in the process of the app. Thus, if the app targets API level 37, a test that changes a static final field by reflection on Android 17 gets this `IllegalAccessException`.
+
+### The test runs on its own thread
+
+`Instrumentation.start()` makes a new thread with the name `Instr: <class name>` and starts it[^instrumentation-219]. The thread calls `onStart()`[^instrumentation-2620]. The Javadoc of `onStart()` gives the reason: the test code runs on a thread that is not the thread of the app, so it can block, for example in `startActivitySync`[^instrumentation-227]. Thus the test code runs in the app process, but not on the main thread. Prompt 2 of "Try it" shows the name of this thread.
+
+From this thread, the test uses calls that block:
+
+- `runOnMainSync` posts a `Runnable` to the main thread and waits until the `Runnable` ends[^instrumentation-490].
+- `waitForIdleSync` waits until the main queue is idle one time, as "Where it breaks" shows[^instrumentation-473].
+
+`finish()` ends the run. Its Javadoc says that the call makes the app process exit[^instrumentation-289]. In AMS, `finishInstrumentationLocked` reports the results to the watcher[^ams-15731]. If the run does not have `--no-restart`, AMS also force-stops the package with the reason "finished inst"[^ams-15775]. The force stop kills the processes of the package[^ams-5032]. For each force stop, AMS logs `Force stopping <package> appid=<app ID> user=<user ID>: <reason>`[^ams-5010]. Prompt 3 of "Try it" shows the two lines of one run.
+
+<GoDeeper title="AndroidJUnitRunner and Android Test Orchestrator">
+
+A project names its instrumentation class in `testInstrumentationRunner`. The instrumented tests page names `AndroidJUnitRunner` there[^instrumented-tests-set]. `AndroidJUnitRunner` extends `MonitoringInstrumentation`[^ajr-274]. Its `onCreate` parses the arguments and calls `start()`. If it must wait for the Orchestrator service, it calls `start()` after the connection[^ajr-305][^ajr-398]. Its `onStart` builds the JUnit request and runs the tests with `TestExecutor` on the instrumentation thread. Then it calls `finish()`. A comment says: "finish kills the process"[^ajr-445].
+
+Android Test Orchestrator runs each test in its own instance of `Instrumentation`. It restarts the app after each test, so the tests share minimal state[^runner-orchestrator]. The Orchestrator service runs in a separate process[^runner-architecture]. In the Orchestrator, a `TestRunnable` runs one `am instrument` command for one test[^testrunnable-40]. It adds `instrument`, `-w` and `-r` to the arguments[^testrunnable-231], and it runs `am` through `ShellExecutorFactory`[^testrunnable-248].
+
+</GoDeeper>
+
+<GoDeeper title="the privileges of an instrumented process">
+
+`am instrument -w` makes a `UiAutomationConnection` in its own process and gives it to AMS[^instrument-482][^instrument-547]. The Javadoc of the class says what it is: a remote object that the shell gives to an instrumentation, for privileged operations that the shell can do and the instrumentation cannot[^uiautomationconnection-62]. The test gets a `UiAutomation` on this connection from `Instrumentation.getUiAutomation()`[^activitythread-8586][^instrumentation-2576]. The connection has methods that inject input, take screenshots, grant runtime permissions and run shell commands[^uiautomationconnection-138][^uiautomationconnection-229][^uiautomationconnection-357][^uiautomationconnection-535].
+
+If the caller of `startInstrumentation` has the permission `START_ACTIVITIES_FROM_BACKGROUND`, AMS records this in the `ActiveInstrumentation`[^ams-15435]. `ProcessRecord.setActiveInstrumentation` gives this flag to the `WindowProcessController` of the process[^processrecord-1043]. The background-start check allows an activity start from a process that runs an instrumentation with this privilege[^blpc-137].
+
+Since Android 12, an app cannot close system dialogs with `ACTION_CLOSE_SYSTEM_DIALOGS`. An app that runs an instrumentation test still can[^bc12-close].
+
+</GoDeeper>
+
+### Espresso waits for the work that the app registers
+
+Espresso fixes the flaw of the rebuild. Before each action or assertion, Espresso waits until three conditions are true[^espresso-sync]:
+
+- The message queue has no message that Espresso must process at once.
+- No `AsyncTask` runs.
+- All idling resources are idle.
+
+The first condition covers only the work that posts messages to the `MessageQueue`. Espresso does not know about other asynchronous work, for example work on a background thread. Thus the app must register that work as an idling resource. The idling resources page calls `Thread.sleep`, retry loops and `CountDownLatch` bad workarounds[^idling-resource-identify]. A `CountingIdlingResource` keeps a counter of active tasks. If the counter is zero, the resource is idle[^idling-resource-examples]. Prompt 1 of "Try it" adds such a counter to the rebuild.
+
+`UiControllerImpl.loopMainThreadUntilIdle` does the wait on the main thread. For each idle notifier that is not idle, it registers a callback and adds a condition. The three notifiers are the `AsyncTask` pool, the compat pool and the registered idling resources. Then it calls `loopUntil`. Its `do`/`while` loop checks the three notifiers again after `loopUntil`. Thus Espresso also waits for work that started during the loop[^uicontrollerimpl-389].
+
+The notifier of the idling resources asks `IdlingResourceRegistry.allResourcesAreIdle`[^idlingresourceregistry-316]. This method goes through the resources in order. For each resource that was idle at the last check, it calls `isIdleNow()` again. At the first busy resource, it returns `false`[^idlingresourceregistry-276].
+
+`loopUntil` acquires a `TestLooperManagerCompat` for the main `Looper`. It runs an `Interrogator` until all conditions signal, or until the timeout of the master `IdlingPolicy`[^uicontrollerimpl-501]. The `Interrogator` runs the main queue in place of the `Looper`. It takes each message with `next()` and runs it with `execute()`[^interrogator-114]. Before each message, it reads the state of the queue: a sync barrier, an empty queue, a next message that is due within `LOOKAHEAD_MILLIS` (15 ms), or a next message that is due later[^interrogator-34][^interrogator-181]. If all conditions are true, an empty queue or a message that is due later stops the loop[^uicontrollerimpl-648]. Thus a `postDelayed` message 15 ms or more in the future does not make Espresso wait. This is the rule of `NaiveIdleWaiter`: "idle" means "no due message".
+
+<GoDeeper title="TestLooperManager: how Espresso holds the main Looper">
+
+`Instrumentation.acquireLooperManager` returns a `TestLooperManager` for a `Looper`[^instrumentation-2610]. A `TestLooperManager` blocks its `Looper`. Until `release()`, the `Looper` runs a message only when the holder calls `execute()`. The holder takes the messages with `next()`[^testloopermanager-24]. A second `TestLooperManager` for the same `Looper` throws an exception[^testloopermanager-53]. `peekWhen()` reads the `when` of the next message, and `poll()` removes the next message. Neither method blocks. `isBlockedOnSyncBarrier()` tells if a sync barrier blocks the `Looper`[^testloopermanager-99].
+
+Espresso 3.7.0 calls `peekWhen()` and `isBlockedOnSyncBarrier()` by reflection. A comment says that Espresso can remove its reflection when it compiles against Baklava[^testloopermanagercompat-32]. If `SDK_INT` is `VANILLA_ICE_CREAM` or higher, `TestLooperManagerCompat` looks for `peekWhen` and `isBlockedOnSyncBarrier` by reflection[^testloopermanagercompat-32]. If it finds them, `acquire` gets a real `TestLooperManager` from `acquireLooperManager`, on the thread of the `Looper`[^testloopermanagercompat-78]. If not, Espresso gets the field `MessageQueue.mMessages` and the method `MessageQueue.next()` by reflection[^testloopermanagercompat-47].
+
+Since Android 16 (`android-16.0.0_r1`), a `TestLooperManager` works on the thread of its own `Looper`. If the `Looper` belongs to the current thread, the constructor does not post its holder message[^testloopermanager-16-62]. At this tag, `TestLooperManager` also has `peekWhen()`, `poll()` and `isBlockedOnSyncBarrier()`[^testloopermanager-16-106]. Espresso 3.7.0 uses `peekWhen()` and `isBlockedOnSyncBarrier()` on the main thread in place of reflection on `MessageQueue`[^testloopermanagercompat-78]. The three methods are older than the thread change: the code of some Android 15 tags, for example `android-15.0.0_r20`, has them behind the aconfig flag `FLAG_MESSAGE_QUEUE_TESTABILITY`[^testloopermanager-15-105]. But at that tag, the constructor always posts the holder message[^testloopermanager-15-48].
+
+</GoDeeper>
+
+Since Android 17, an app that targets API level 37 or higher gets a new lock-free `MessageQueue`. The new queue can break code that uses reflection on the private fields and methods of `MessageQueue`[^bc17-mq]. In the new queue, the field `mMessages` is always null[^mq-mitigate]. Earlier versions of Espresso used reflection that does not work with the new queue. Espresso 3.7.0 uses the `TestLooperManager` APIs that Android 16 added[^mq-espresso][^mq-espresso-action]. Its release notes say that it moved its `MessageQueue` access into `TestLooperManagerCompat`[^releases-espresso-370]. If you use Robolectric, use version 4.17 or newer[^mq-robolectric-action]. The [Main thread](/launch-path/main-thread/) chapter covers the new queue.
+
+### Compose and coroutines use a virtual clock
+
+Before each action or assertion, a `ComposeTestRule` waits until the UI tree is idle. It advances Compose with a virtual clock, so the test does not run in real time[^compose-sync]. To control the clock yourself, set `mainClock.autoAdvance` to false[^compose-disable]. The rule cannot see some background work. Register that work as an `IdlingResource`[^compose-idling].
+
+`runTest` of kotlinx.coroutines skips delays with virtual time[^testbuilders-88]. A `TestCoroutineScheduler` keeps the events of the test dispatchers. It sorts them by time, and events at the same time by the order of their registration[^testcoroutinescheduler-39][^testcoroutinescheduler-231]. Before it runs an event, it sets `currentTime` to the time of the event[^testcoroutinescheduler-89]. `advanceUntilIdle` runs events until no foreground event is left[^testcoroutinescheduler-110]. `advanceTimeBy` runs the events before the target time, and then sets `currentTime` to the target time[^testcoroutinescheduler-150]. `FakeMainLooper` keeps the same order: messages in order of virtual time, and messages with the same time in the order in which the code posted them.
+
+The flaw of the rebuild also applies here. If code moves to a dispatcher that does not use the `TestCoroutineScheduler`, for example `Dispatchers.Default`, `runTest` does not skip its delays[^testbuilders-88]. The coroutines test page says that such tests are less predictable, because code runs on many threads[^coroutines-test-invoking]. In local tests, `Dispatchers.setMain` replaces the Main dispatcher with a test dispatcher[^coroutines-test-main][^testdispatchers-10]. If `Dispatchers.setMain` set a `TestDispatcher` before the test, `runTest` uses the scheduler of that dispatcher[^testbuilders-88].
+
+### A local test runs against a library with no method code
+
+For local tests, AGP includes a library with all public APIs of the Android framework. The library has no code in its methods. If a test calls one of its methods, the call throws an exception[^local-tests-mockable]. The message is "Method ... not mocked". The option `unitTests.returnDefaultValues = true` makes the methods return null or zero. The page warns that this option can hide regressions[^local-tests-error]. Robolectric runs tests in a simulated Android environment in the JVM, with no emulator. It does not fully replace an emulator, because it does not support all features and APIs[^robolectric].
+
+<GoDeeper title="how AGP makes the library of local tests">
+
+`MockableJarGenerator` of AGP 9.5.0 makes the library. It removes the `final` flag from each class, method and inner class, and from each public instance field. It also removes the `native` flag from each method[^mockablejargenerator-152]. Then it changes the body of each method[^mockablejargenerator-180]:
+
+- It does not change an abstract method. In an enum class, it does not change the static initializer, `valueOf`, `values` and `$values`.
+- A constructor keeps its call to the parent constructor, and then returns.
+- If `returnDefaultValues` is true, each other method returns at once, with 0, false, null or no value. Each static initializer that it changes always gets this body.
+- Otherwise, the method throws `RuntimeException("Method <name> in <class> not mocked. See …")`[^mockablejargenerator-237].
+
+</GoDeeper>
+
+## Mental model
+
+An instrumented test runs inside the app that it tests. `am instrument` asks AMS for a run. By default, AMS force-stops the app and starts a new process. `ActivityThread` loads the test APK and the app APK in one class loader and calls `Instrumentation.onCreate`. The instrumentation starts its own thread, `Instr: <class name>`, and the test code runs there. The test code sends work to the main thread with calls that block. Before an assertion, the test waits until the app is idle. A wait sees only the work that it knows. `waitForIdleSync` sees only the main queue. Espresso runs the main queue itself, and it also waits for the `AsyncTask` pools and the registered idling resources. Work that no wait sees makes a test flaky. At the end, `finish()` reports the results, and AMS force-stops the app.
+
+```mermaid
+flowchart TD
+  am["am instrument -w -r"] --> ams["AMS: check the signatures, force-stop the app, start a new process"]
+  ams --> bind["handleBindApplication: test APK and app APK in one class loader"]
+  bind --> create["onCreate of the instrumentation calls start()"]
+  create --> instr["Thread Instr: class name runs onStart()"]
+  instr --> wait{"Wait until idle"}
+  wait -->|waitForIdleSync| mainq["Main queue only"]
+  wait -->|Espresso| all["Main queue, AsyncTask pools and idling resources"]
+  mainq --> finish["finish(): AMS reports the results and force-stops the app"]
+  all --> finish
+```
+
+## Try it
+
+### 1. Give the wait a busy counter
+
+Give the rebuild a stand-in for an idling resource, as a `CountingIdlingResource` does[^idling-resource-examples]:
+
+1. Add a class `BusyCounter` that keeps a count of active jobs.
+2. In `GreetingScreen.click`, add 1 to the count before the submit of the job. At the end of the job, after the post of "Hello", take 1 away from the count.
+3. Give `NaiveIdleWaiter` the worker and the counter. Make `waitForIdle` loop while the count is not zero or the looper has a due message. In each pass, run the next due message. If no message is due, run the next job of the worker.
+4. In the `setup` region of `NaiveIdleWaiterTest`, make the counter. Give the counter to the screen. Give the worker and the counter to the waiter.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :testing:test
+```
+
+The breaking test fails, because the flaw is gone. The wait now runs the job, and the job posts "Hello". The assertion expects "Loading", but the label is "Hello". The other tests pass. The Gradle output includes these lines. The line number depends on your change:
+
+```
+NaiveIdleWaiterTest > naiveWaitForIdle_returnsBeforeResult_whenWorkRunsOnBackgroundThread() FAILED
+    org.opentest4j.AssertionFailedError at NaiveIdleWaiterTest.kt:…
+
+7 tests completed, 1 failed
+```
+
+Espresso does the same work with `IdlingResourceRegistry` and the `do`/`while` loop of `loopMainThreadUntilIdle`[^idlingresourceregistry-276][^uicontrollerimpl-389].
+
+### 2. Run an instrumentation in the launch app
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `instrumentedTesting` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installInstrumentedTestingRelease
+```
+
+The flavor has one activity, `LoadingActivity`. It shows the text "Loading". A background thread waits 10 s. Then it calls `runOnUiThread`, and the main thread sets the text "Loaded". The flavor also has one instrumentation, `WaitInstrumentation`, a plain Java subclass of `android.app.Instrumentation` with no library. Its manifest element names the app itself as the target package. Thus the test package and the target package are one package, and the signature check of AMS passes[^ams-15355].
+
+List the instrumentations on the device. The AndroidJUnitRunner page uses this command to find a target instrumentation[^runner-enable-command]:
+
+```sh
+adb shell pm list instrumentation
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+The output includes this line:
+
+```
+instrumentation:io.github.imgurpreetsk.afp.launchapp.instrumentedTesting/io.github.imgurpreetsk.afp.launchapp.WaitInstrumentation (target=io.github.imgurpreetsk.afp.launchapp.instrumentedTesting)
+```
+
+The line gives the component name of the instrumentation and its target package. `startInstrumentation` reads this `InstrumentationInfo` and the `ApplicationInfo` of the target package[^ams-15328].
+
+`WaitInstrumentation` calls `start()` in `onCreate`. Its `onStart` starts `LoadingActivity`, calls `waitForIdleSync`, and reads the text on the main thread. Then it sends one status report and calls `finish`:
+
+<Snippet file="launch-app/src/instrumentedTesting/java/io/github/imgurpreetsk/afp/launchapp/WaitInstrumentation.java" region="start" />
+
+Clear the log. Then run the instrumentation. `-w` makes the command wait for the end of the run, and `-r` sets the raw mode:
+
+```sh
+adb logcat -c
+adb shell am instrument -w -r io.github.imgurpreetsk.afp.launchapp.instrumentedTesting/io.github.imgurpreetsk.afp.launchapp.WaitInstrumentation
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+INSTRUMENTATION_STATUS: pid=…
+INSTRUMENTATION_STATUS: process=io.github.imgurpreetsk.afp.launchapp.instrumentedTesting
+INSTRUMENTATION_STATUS: textAfterWaitForIdleSync=Loading
+INSTRUMENTATION_STATUS: thread=Instr: io.github.imgurpreetsk.afp.launchapp.WaitInstrumentation
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_CODE: -1
+```
+
+- The keys of the status report come in sorted order[^instrument-146][^instrument-181].
+- `process` is the process of the app. Thus the test code runs inside the app process.
+- `thread` is `Instr: ` and the class name. Thus the test code runs on the thread that `start()` made, not on the main thread[^instrumentation-219].
+- `textAfterWaitForIdleSync` is `Loading`. `waitForIdleSync` returned when the main queue was idle. The background thread still worked, and `waitForIdleSync` did not see it[^instrumentation-473]. This is the flaw of the rebuild, on a device.
+- `INSTRUMENTATION_CODE` is the result code that `WaitInstrumentation` gives to `finish`, `Activity.RESULT_OK`. The results have no keys, so no `INSTRUMENTATION_RESULT` line comes before it[^instrument-202].
+
+### 3. Find the two force stops
+
+Look for the force stops of the run in the log. Then look for a process of the app:
+
+```sh
+adb shell 'logcat -d -s ActivityManager:I | grep "Force stopping"'
+adb shell pidof io.github.imgurpreetsk.afp.launchapp.instrumentedTesting
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I ActivityManager: Force stopping io.github.imgurpreetsk.afp.launchapp.instrumentedTesting appid=… user=0: start instr
+… I ActivityManager: Force stopping io.github.imgurpreetsk.afp.launchapp.instrumentedTesting appid=… user=0: finished inst
+```
+
+`pidof` prints nothing.
+
+- The first line comes from `startInstrumentation`. AMS force-stops the app before it starts the process of the run[^ams-15456].
+- The second line comes from `finishInstrumentationLocked`, after `finish()`[^ams-15775]. The format of both lines comes from the force stop of AMS[^ams-5010].
+- `pidof` finds no process, because the "finished inst" force stop killed the process of the run[^ams-5032]. The next `am instrument` run starts a new process again.
+
+[^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
+[^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
+[^stability]: Big test stability: [https://developer.android.com/training/testing/instrumented-tests/stability](https://developer.android.com/training/testing/instrumented-tests/stability)
+[^stability-synch]: Big test stability, "Test synchronization": [https://developer.android.com/training/testing/instrumented-tests/stability#synch](https://developer.android.com/training/testing/instrumented-tests/stability#synch)
+[^stability-prevent]: Big test stability, "Prevent synchronization issues": [https://developer.android.com/training/testing/instrumented-tests/stability#prevent-synchronization](https://developer.android.com/training/testing/instrumented-tests/stability#prevent-synchronization)
+[^instrumentation-473]: Instrumentation.java, lines 473–480: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#473](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#473)
+[^instrumentation-2711]: Instrumentation.java, lines 2711–2731: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2711](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2711)
+[^am-156]: Am.java, lines 156–215: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Am.java#156](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Am.java#156)
+[^instrument-482]: Instrument.java, lines 482–492: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#482](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#482)
+[^instrument-547]: Instrument.java, lines 547–550: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#547](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#547)
+[^instrument-553]: Instrument.java, lines 553–558: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#553](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#553)
+[^instrument-410]: Instrument.java, lines 410–424: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#410](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#410)
+[^instrument-146]: Instrument.java, lines 146–150: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#146](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#146)
+[^instrument-181]: Instrument.java, lines 180–186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#180](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#180)
+[^instrument-202]: Instrument.java, lines 201–207: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#201](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/cmds/am/src/com/android/commands/am/Instrument.java#201)
+[^ams-15328]: ActivityManagerService.java, lines 15328–15339: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15328](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15328)
+[^ams-15355]: ActivityManagerService.java, lines 15355–15377: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15355](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15355)
+[^ams-10-15733]: ActivityManagerService.java at android-10.0.0_r1, lines 15733–15745: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-10.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15733](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-10.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15733)
+[^ams-11-16907]: ActivityManagerService.java at android-11.0.0_r1, lines 16907–16919: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#16907](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#16907)
+[^ams-12-13766]: ActivityManagerService.java at android-12.0.0_r1, lines 13766–13780: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#13766](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-12.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#13766)
+[^ams-13-14585]: ActivityManagerService.java at android-13.0.0_r1, lines 14585–14604: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#14585](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#14585)
+[^ams-15456]: ActivityManagerService.java, lines 15456–15472: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15456](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15456)
+[^ams-15474]: ActivityManagerService.java, line 15474: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15474](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15474)
+[^activitythread-8158]: ActivityThread.java, lines 8158–8165: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8158](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8158)
+[^activitythread-8551]: ActivityThread.java, lines 8551–8557: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8551](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8551)
+[^loadedapk-672]: LoadedApk.java, lines 672–678: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#672](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#672)
+[^loadedapk-650]: LoadedApk.java, lines 650–657: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#650](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#650)
+[^activitythread-8576]: ActivityThread.java, lines 8576–8577: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8576](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8576)
+[^activitythread-3337]: ActivityThread.java, lines 3337–3338: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#3337](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#3337)
+[^activitythread-8586]: ActivityThread.java, lines 8586–8602: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8586](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8586)
+[^instrumentation-2400]: Instrumentation.java, lines 2400–2411: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2400](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2400)
+[^activitythread-8222]: ActivityThread.java, lines 8222–8228: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8222](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8222)
+[^activitythread-8289]: ActivityThread.java, lines 8289–8305: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8289](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8289)
+[^activitythread-8306]: ActivityThread.java, lines 8306–8308: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8306](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8306)
+[^instrumentation-1397]: Instrumentation.java, lines 1397–1399: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#1397](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#1397)
+[^bc17-static]: Behavior changes: Apps targeting Android 17 or higher, "Static final fields are now unmodifiable": [https://developer.android.com/about/versions/17/behavior-changes-17#static-final-fields](https://developer.android.com/about/versions/17/behavior-changes-17#static-final-fields)
+[^instrumentation-219]: Instrumentation.java, lines 219–225: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#219](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#219)
+[^instrumentation-2620]: Instrumentation.java, lines 2620–2638: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2620](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2620)
+[^instrumentation-227]: Instrumentation.java, lines 227–236: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#227](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#227)
+[^instrumentation-490]: Instrumentation.java, lines 490–496: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#490](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#490)
+[^instrumentation-289]: Instrumentation.java, lines 289–299: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#289](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#289)
+[^ams-15731]: ActivityManagerService.java, lines 15731–15743: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15731](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15731)
+[^ams-15775]: ActivityManagerService.java, lines 15775–15781: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15775](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15775)
+[^ams-5032]: ActivityManagerService.java, lines 5032–5038: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5032](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5032)
+[^ams-5010]: ActivityManagerService.java, lines 5010–5011: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5010](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#5010)
+[^instrumented-tests-set]: Build instrumented tests, "Set up your testing environment": [https://developer.android.com/training/testing/instrumented-tests#set-testing](https://developer.android.com/training/testing/instrumented-tests#set-testing)
+[^ajr-274]: AndroidJUnitRunner.java, lines 274–275: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#274](https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#274)
+[^ajr-305]: AndroidJUnitRunner.java, lines 305–346: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#305](https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#305)
+[^ajr-398]: AndroidJUnitRunner.java, lines 398–401: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#398](https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#398)
+[^ajr-445]: AndroidJUnitRunner.java, lines 445–477: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#445](https://github.com/android/android-test/blob/axt_2025_07_30_stable/runner/android_junit_runner/java/androidx/test/runner/AndroidJUnitRunner.java#445)
+[^runner-orchestrator]: AndroidJUnitRunner, "Use Android Test Orchestrator": [https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#use-android](https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#use-android)
+[^runner-architecture]: AndroidJUnitRunner, "Architecture": [https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#architecture](https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#architecture)
+[^testrunnable-40]: TestRunnable.java, lines 40–41: [https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java#40](https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java#40)
+[^testrunnable-231]: TestRunnable.java, lines 231–235: [https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java#231](https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java#231)
+[^testrunnable-248]: TestRunnable.java, lines 248–253: [https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java#248](https://github.com/android/android-test/blob/axt_2025_07_31_stable/runner/android_test_orchestrator/java/androidx/test/orchestrator/TestRunnable.java#248)
+[^uiautomationconnection-62]: UiAutomationConnection.java, lines 62–71: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#62](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#62)
+[^instrumentation-2576]: Instrumentation.java, lines 2576–2584: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2576](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2576)
+[^uiautomationconnection-138]: UiAutomationConnection.java, line 138: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#138](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#138)
+[^uiautomationconnection-229]: UiAutomationConnection.java, line 229: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#229](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#229)
+[^uiautomationconnection-357]: UiAutomationConnection.java, line 357: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#357](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#357)
+[^uiautomationconnection-535]: UiAutomationConnection.java, line 535: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#535](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/UiAutomationConnection.java#535)
+[^ams-15435]: ActivityManagerService.java, lines 15435–15437: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15435](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java#15435)
+[^processrecord-1043]: ProcessRecord.java, lines 1043–1049: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java#1043](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java#1043)
+[^blpc-137]: BackgroundLaunchProcessController.java, lines 137–141: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java#137](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java#137)
+[^bc12-close]: Behavior changes: all apps (Android 12), "Exceptions": [https://developer.android.com/about/versions/12/behavior-changes-all#close-system-dialogs-exceptions](https://developer.android.com/about/versions/12/behavior-changes-all#close-system-dialogs-exceptions)
+[^espresso-sync]: Espresso, "Synchronization capabilities": [https://developer.android.com/training/testing/espresso#sync](https://developer.android.com/training/testing/espresso#sync)
+[^idling-resource-identify]: Espresso idling resources, "Identify when idling resources are needed": [https://developer.android.com/training/testing/espresso/idling-resource#identify-when-needed](https://developer.android.com/training/testing/espresso/idling-resource#identify-when-needed)
+[^idling-resource-examples]: Espresso idling resources, "Example idling resource implementations": [https://developer.android.com/training/testing/espresso/idling-resource#example-implementations](https://developer.android.com/training/testing/espresso/idling-resource#example-implementations)
+[^uicontrollerimpl-389]: UiControllerImpl.java, lines 389–441: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java#389](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java#389)
+[^idlingresourceregistry-316]: IdlingResourceRegistry.java, lines 316–321: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/IdlingResourceRegistry.java#316](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/IdlingResourceRegistry.java#316)
+[^idlingresourceregistry-276]: IdlingResourceRegistry.java, lines 276–294: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/IdlingResourceRegistry.java#276](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/IdlingResourceRegistry.java#276)
+[^uicontrollerimpl-501]: UiControllerImpl.java, lines 501–590: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java#501](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java#501)
+[^interrogator-114]: Interrogator.java, lines 114–128: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java#114](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java#114)
+[^interrogator-34]: Interrogator.java, line 34: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java#34](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java#34)
+[^interrogator-181]: Interrogator.java, lines 181–205: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java#181](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/Interrogator.java#181)
+[^uicontrollerimpl-648]: UiControllerImpl.java, lines 648–667: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java#648](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/UiControllerImpl.java#648)
+[^instrumentation-2610]: Instrumentation.java, lines 2610–2618: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2610](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Instrumentation.java#2610)
+[^testloopermanager-24]: TestLooperManager.java, lines 24–33: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java#24](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java#24)
+[^testloopermanager-53]: TestLooperManager.java, lines 53–59: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java#53](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java#53)
+[^testloopermanager-99]: TestLooperManager.java, lines 99–138: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java#99](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/TestLooperManager.java#99)
+[^testloopermanagercompat-32]: TestLooperManagerCompat.java, lines 32–45: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java#32](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java#32)
+[^testloopermanagercompat-78]: TestLooperManagerCompat.java, lines 78–88: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java#78](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java#78)
+[^testloopermanagercompat-47]: TestLooperManagerCompat.java, lines 47–60: [https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java#47](https://github.com/android/android-test/blob/axt_2025_07_30_stable/espresso/core/java/androidx/test/espresso/base/TestLooperManagerCompat.java#47)
+[^testloopermanager-16-62]: TestLooperManager.java at android-16.0.0_r1, lines 62–68: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/TestLooperManager.java#62](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/TestLooperManager.java#62)
+[^testloopermanager-16-106]: TestLooperManager.java at android-16.0.0_r1, lines 106–137: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/TestLooperManager.java#106](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/TestLooperManager.java#106)
+[^testloopermanager-15-48]: TestLooperManager.java at android-15.0.0_r20, lines 48–59: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/TestLooperManager.java#48](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/TestLooperManager.java#48)
+[^testloopermanager-15-105]: TestLooperManager.java at android-15.0.0_r20, lines 105–136: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/TestLooperManager.java#105](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/TestLooperManager.java#105)
+[^bc17-mq]: Behavior changes: Apps targeting Android 17 or higher, "New lock-free implementation of MessageQueue": [https://developer.android.com/about/versions/17/behavior-changes-17#lock-free-messagequeue](https://developer.android.com/about/versions/17/behavior-changes-17#lock-free-messagequeue)
+[^mq-mitigate]: MessageQueue behavior change guidance, "Mitigate impact": [https://developer.android.com/about/versions/17/changes/messagequeue#mitigate-impact](https://developer.android.com/about/versions/17/changes/messagequeue#mitigate-impact)
+[^mq-espresso]: MessageQueue behavior change guidance, "Espresso": [https://developer.android.com/about/versions/17/changes/messagequeue#espresso](https://developer.android.com/about/versions/17/changes/messagequeue#espresso)
+[^mq-espresso-action]: MessageQueue behavior change guidance, "Action" (Espresso): [https://developer.android.com/about/versions/17/changes/messagequeue#espresso-action](https://developer.android.com/about/versions/17/changes/messagequeue#espresso-action)
+[^releases-espresso-370]: Test releases, "Espresso 3.7.0": [https://developer.android.com/jetpack/androidx/releases/test#espresso-3.7.0](https://developer.android.com/jetpack/androidx/releases/test#espresso-3.7.0)
+[^mq-robolectric-action]: MessageQueue behavior change guidance, "Action" (Robolectric): [https://developer.android.com/about/versions/17/changes/messagequeue#roboelectric-action](https://developer.android.com/about/versions/17/changes/messagequeue#roboelectric-action)
+[^compose-sync]: Synchronize your tests: [https://developer.android.com/develop/ui/compose/testing/synchronization](https://developer.android.com/develop/ui/compose/testing/synchronization)
+[^compose-disable]: Synchronize your tests, "Disable automatic synchronization": [https://developer.android.com/develop/ui/compose/testing/synchronization#disable-autosync](https://developer.android.com/develop/ui/compose/testing/synchronization#disable-autosync)
+[^compose-idling]: Synchronize your tests, "Idle resources": [https://developer.android.com/develop/ui/compose/testing/synchronization#idling-resources](https://developer.android.com/develop/ui/compose/testing/synchronization#idling-resources)
+[^testbuilders-88]: TestBuilders.kt, lines 88–108: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestBuilders.kt#88](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestBuilders.kt#88)
+[^testcoroutinescheduler-39]: TestCoroutineScheduler.kt, lines 39–40: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#39](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#39)
+[^testcoroutinescheduler-231]: TestCoroutineScheduler.kt, lines 231–232: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#231](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#231)
+[^testcoroutinescheduler-89]: TestCoroutineScheduler.kt, lines 89–100: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#89](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#89)
+[^testcoroutinescheduler-110]: TestCoroutineScheduler.kt, line 110: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#110](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#110)
+[^testcoroutinescheduler-150]: TestCoroutineScheduler.kt, lines 150–172: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#150](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt#150)
+[^coroutines-test-invoking]: Testing Kotlin coroutines on Android, "Invoking suspending functions in tests": [https://developer.android.com/kotlin/coroutines/test#invoking-suspending-functions](https://developer.android.com/kotlin/coroutines/test#invoking-suspending-functions)
+[^coroutines-test-main]: Testing Kotlin coroutines on Android, "Setting the Main dispatcher": [https://developer.android.com/kotlin/coroutines/test#setting-main-dispatcher](https://developer.android.com/kotlin/coroutines/test#setting-main-dispatcher)
+[^testdispatchers-10]: TestDispatchers.kt, lines 10–19: [https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestDispatchers.kt#10](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/kotlinx-coroutines-test/common/src/TestDispatchers.kt#10)
+[^local-tests-mockable]: Build local unit tests, "Mockable Android library": [https://developer.android.com/training/testing/local-tests#mockable-library](https://developer.android.com/training/testing/local-tests#mockable-library)
+[^local-tests-error]: Build local unit tests, "Error: Method ... not mocked": [https://developer.android.com/training/testing/local-tests#error](https://developer.android.com/training/testing/local-tests#error)
+[^robolectric]: Robolectric strategies: [https://developer.android.com/training/testing/local-tests/robolectric](https://developer.android.com/training/testing/local-tests/robolectric)
+[^mockablejargenerator-152]: MockableJarGenerator.java, lines 152–175: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#152](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#152)
+[^mockablejargenerator-180]: MockableJarGenerator.java, lines 180–235: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#180](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#180)
+[^mockablejargenerator-237]: MockableJarGenerator.java, lines 237–270: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#237](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#237)
+[^runner-enable-command]: AndroidJUnitRunner, "Enable from command line": [https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#enable-command](https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#enable-command)
