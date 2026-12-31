@@ -179,7 +179,7 @@ This comparison sees each change of the breaking tests:
 
 The comparison has two limits[^incremental-how]:
 
-- If the mtime and the size of a file did not change, Gradle reuses the old fingerprint of the file. Then Gradle does not see a change to the content. For this reason, the first breaking test gives the restored file an older mtime, not the same mtime.
+- If the mtime and the size of a file did not change, Gradle reuses the old fingerprint of the file. Then Gradle does not see a change to the content. For this reason, the first breaking test puts v1 back with its own older mtime, not with the mtime of v2. v1 and v2 have the same size, so with the mtime of v2, Gradle does not see the change.
 - A new file in an output directory does not make the task out of date.
 
 <GoDeeper title="Gradle compares mtimes only for equality">
