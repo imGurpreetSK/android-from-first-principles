@@ -24,6 +24,16 @@ class NaiveUpdateCheckTest {
         val update = installed.copy(versionCode = 3, signer = b, pastSigners = listOf(PastSigner(a, flags = 0)))
         assertFalse(NaiveUpdateCheck.allows(installed, update))
     }
+
+    // region rotation
+    @Test
+    fun naiveUpdateCheck_rejectsUpdate_afterKeyRotation() {
+        // The developer rotated the key from A to B. Key B signs the update.
+        // In the lineage of the update, A signed the certificate of B, and A has the INSTALLED_DATA flag.
+        val update = installed.copy(versionCode = 3, signer = b, pastSigners = listOf(PastSigner(a, INSTALLED_DATA)))
+        assertFalse(NaiveUpdateCheck.allows(installed, update))
+    }
+    // endregion
 }
 
 private val a = Cert("A")
