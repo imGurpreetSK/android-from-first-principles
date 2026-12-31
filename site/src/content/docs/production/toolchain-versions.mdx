@@ -284,6 +284,163 @@ flowchart TD
   M --> L
 ```
 
+## Try it
+
+### 1. Clamp the rebuild
+
+Change `NaiveCompatGate.isEnabled` so that it uses the clamp of `CompatChange`: compare `minOf(app.targetSdk, device.platformSdk)` with `change.enableSinceTargetSdk`[^compatchange-253]. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :toolchain-versions:test
+```
+
+The breaking test fails, because the flaw is gone. The two other tests pass. Their apps do not target a level above the device, so the clamp changes nothing for them. The Gradle output includes these lines:
+
+```
+NaiveCompatGateTest > naiveGate_enablesChange_whenAppTargetsSdkNewerThanDevice() FAILED
+    org.opentest4j.AssertionFailedError at NaiveCompatGateTest.kt:24
+
+3 tests completed, 1 failed
+```
+
+### 2. Read the SDK levels and one gated change
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `toolchainVersions` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installToolchainVersionsRelease
+```
+
+Print the state of the package:
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.toolchainVersions
+```
+
+The output includes this text:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+versionCode=… minSdk=29 targetSdk=37
+```
+
+At install, the parser recorded `minSdk` and `targetSdk` from the manifest[^ppu-1782]. `dumpsys package` prints them on this line[^settings-5362]. The line has no `compileSdk`.
+
+The flavor has one activity, `ToolchainVersionsActivity`. The activity parses the 37-character string `000000000-0000-0000-0000-000000000000` with `UUID.fromString`. It logs the result, or the exception, with the tag `ToolchainVersions`. Clear the log, start the activity and read the log:
+
+```sh
+adb logcat -c
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.toolchainVersions/io.github.imgurpreetsk.afp.launchapp.ToolchainVersionsActivity
+adb logcat -d -s ToolchainVersions
+```
+
+The output includes this line:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I ToolchainVersions: fromString: java.lang.IllegalArgumentException: UUID string too large
+```
+
+Each log line starts with the date, the time, the PID and the thread ID. The block shows them as `…`. The app targets 37, and the change is on. Thus libcore uses the strict parser, and the strict parser rejects the 37 characters[^uuid-253][^uuid-296].
+
+Print the table of changes:
+
+```sh
+adb shell dumpsys platform_compat
+```
+
+The output has one line for each change. Find the line of 263076149:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+ChangeId(263076149; name=ENABLE_STRICT_VALIDATION; enableSinceTargetSdk=34)
+```
+
+`CompatChange.toString()` writes the ID, the name and `enableSinceTargetSdk`. If no package has an override, the line has no `packageOverrides`[^compatchange-363]. With no override, the change is on for each app that targets 34 or higher.
+
+### 3. Turn the change off for one app
+
+`ENABLE_STRICT_VALIDATION` is not `@Overridable`, and the release build of the launch app is not debuggable. Thus this prompt needs a debuggable build of Android[^uuid-235][^ovi-101][^ovi-135]. Check the build of the emulator:
+
+```sh
+adb shell getprop ro.debuggable
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+1
+```
+
+`Build.IS_DEBUGGABLE` is true if `ro.debuggable` is 1[^build-1903]. Turn the change off for the app:
+
+```sh
+adb shell am compat disable ENABLE_STRICT_VALIDATION io.github.imgurpreetsk.afp.launchapp.toolchainVersions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Disabled change 263076149 for io.github.imgurpreetsk.afp.launchapp.toolchainVersions.
+```
+
+`am compat` finds the ID of the change name[^amsc-4287]. It sets the override and prints this line[^amsc-4306]. Then `system_server` kills the app[^platformcompat-268]. Start the app again, and read the log:
+
+```sh
+adb logcat -c
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.toolchainVersions/io.github.imgurpreetsk.afp.launchapp.ToolchainVersionsActivity
+adb logcat -d -s ToolchainVersions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I ToolchainVersions: fromString: 00000000-0000-0000-0000-000000000000
+```
+
+At start, the new process got a disabled list with 263076149[^processlist-2161][^activitythread-7991]. Thus libcore used the Java 8 parser, and the Java 8 parser accepted the string[^uuid-253][^uuid-334]. The APK and the targetSdk are the same as in prompt 2. The override won over the targetSdk rule[^compatchange-243]. Print the table again:
+
+```sh
+adb shell dumpsys platform_compat
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+ChangeId(263076149; name=ENABLE_STRICT_VALIDATION; enableSinceTargetSdk=34; packageOverrides={io.github.imgurpreetsk.afp.launchapp.toolchainVersions=false}; rawOverrides={io.github.imgurpreetsk.afp.launchapp.toolchainVersions=false})
+```
+
+The line now has the override of the app[^compatchange-363]. Remove the override:
+
+```sh
+adb shell am compat reset ENABLE_STRICT_VALIDATION io.github.imgurpreetsk.afp.launchapp.toolchainVersions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Reset change 263076149 for io.github.imgurpreetsk.afp.launchapp.toolchainVersions to default value.
+```
+
+`am compat reset` prints this line if an override existed. It also kills the app[^amsc-4363][^platformcompat-365]. Start the app again, and read the log:
+
+```sh
+adb logcat -c
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.toolchainVersions/io.github.imgurpreetsk.afp.launchapp.ToolchainVersionsActivity
+adb logcat -d -s ToolchainVersions
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I ToolchainVersions: fromString: java.lang.IllegalArgumentException: UUID string too large
+```
+
+With no override, the targetSdk decides again.
+
 [^wrapper-doc]: Gradle Wrapper: [https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html](https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html)
 [^about-agp]: About Android Gradle plugin: [https://developer.android.com/build/releases/about-agp](https://developer.android.com/build/releases/about-agp)
 [^kgp-apply]: Configure a Gradle project, "Apply the plugin": [https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
@@ -335,6 +492,7 @@ flowchart TD
 [^compatconfig-222]: CompatConfig.java, lines 222–241: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#222](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#222)
 [^test-debug-toggle-adb]: Compatibility framework tools, "Toggle changes using ADB": [https://developer.android.com/guide/app-compatibility/test-debug#toggle-adb](https://developer.android.com/guide/app-compatibility/test-debug#toggle-adb)
 [^amsc-4255]: ActivityManagerShellCommand.java, lines 4255–4259: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4255](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4255)
+[^amsc-4287]: ActivityManagerShellCommand.java, lines 4287–4296: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4287](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4287)
 [^amsc-4306]: ActivityManagerShellCommand.java, lines 4306–4352: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4306](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4306)
 [^platformcompat-268]: PlatformCompat.java, lines 268–282: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/PlatformCompat.java#268](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/PlatformCompat.java#268)
 [^amsc-4363]: ActivityManagerShellCommand.java, lines 4363–4375: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4363](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java#4363)
