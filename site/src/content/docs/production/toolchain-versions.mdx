@@ -239,7 +239,7 @@ Each API level needs a minimum AGP version. API level 37.0 needs AGP 9.1.1, 37.1
 
 A library can set a minimum `compileSdk`, with a minor level, and a minimum AGP version in its AAR metadata. If the `compileSdk` or the AGP version of the app is lower, `CheckAarMetadataTask` fails the build[^checkaar-414][^checkaar-551][^checkaar-250].
 
-Since Android 15, a `compileSdk` raise alone can break an app on older devices. With `compileSdk` 35, Kotlin resolves `list.removeFirst()` to the new `List.removeFirst()` of API level 35, not to the extension function of `kotlin-stdlib`. If `minSdk` is 34 or lower, the app throws `NoSuchMethodError` on Android 14 and lower[^android-15-remove-first].
+A `compileSdk` raise alone can break an app on older devices. Android 15 (API level 35) adds `List.removeFirst()`. With `compileSdk` 35, Kotlin resolves `list.removeFirst()` to this method, not to the extension function of `kotlin-stdlib`. If `minSdk` is 34 or lower, the app throws `NoSuchMethodError` on Android 14 and lower[^android-15-remove-first].
 
 The lint check `NewApi` finds this call. It warns about each call that is not available on all versions from `minSdk`[^apidetector-3006]. Its severity is error[^apidetector-3037]. Its message has the form `Call requires API level 35 (current min is 34)`[^apidetector-1135][^android-15-remove-first]. `compileSdk` decides what the compiler can call. `minSdk` decides where the code must run.
 
