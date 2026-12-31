@@ -108,7 +108,7 @@ ART keeps the hotness count of each method in `hotness_count_`, a 16-bit field o
 
 - If the method already has JIT code, the interpreter can stay in a loop of the method. Then the JIT queues an on-stack replacement (OSR) compile[^jit-1765].
 - If the method is not native and the code cache can hold profiling information for it, the JIT queues a baseline compile, or a fast compile if ART uses its fast compiler. Otherwise, it queues an optimized compile[^jit-1806].
-- A method that ART shares in memory with other processes does not get the warm mark here[^jit-1806].
+- In an app process, before the JIT compiles a method that ART shares in memory with other processes, the JIT no longer treats the method as shared. So the method gets the warm mark. In the zygote, and for an intrinsic method, the method stays shared and gets no warm mark[^jit-1785][^jit-1806].
 - On arm64, the flag `fast_baseline_compiler` can turn on a fast compiler for an app that is not debuggable. ART uses it for the primary APK if the compiler filter of the APK gives no AOT code[^jit-1262][^jit-1278]. With the fast compiler, the JIT does not compile before startup completes, and `MaybeEnqueueCompilation` does not mark the method as warm[^jit-1806]. When the fast code of a method gets to its hotness threshold, the JIT marks the method as warm. If the method has no baseline code yet, the JIT queues a baseline compile[^jit-1495]. If the fast compiler cannot compile a method, the JIT compiles it with the baseline compiler and marks it as warm[^jit-709].
 
 </GoDeeper>
@@ -369,6 +369,7 @@ This prompt follows an app that Play does not install. Its first launch runs wit
 [^art-method-1155]: art_method.h, lines 1155–1158: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/art_method.h#1155](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/art_method.h#1155)
 [^jit-1806]: jit.cc, lines 1806–1824: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1806](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1806)
 [^jit-1765]: jit.cc, lines 1765–1772: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1765](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1765)
+[^jit-1785]: jit.cc, lines 1785–1804: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1785](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1785)
 [^jit-1262]: jit.cc, lines 1262–1266: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1262](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1262)
 [^jit-1278]: jit.cc, lines 1278–1288: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1278](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#1278)
 [^jit-709]: jit.cc, lines 709–720: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#709](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/jit/jit.cc#709)
