@@ -50,3 +50,16 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+## The problem
+
+Android tests run in one of two places. A local test runs on the development machine. An instrumented test runs on an Android device or an emulator. The app and a test app are both on the device. The test app injects commands and reads the state of the app[^fundamentals-where]. Instrumented tests get an instance of `Instrumentation`, and the name of the tests comes from this class[^instrumented-tests].
+
+A UI test sends an event, waits, and then asserts on the UI. The wait is the difficult step. After an event, the app can change one text, or it can create a whole activity again. The test must wait until the app completes its reaction. If a test does not have deterministic behavior, the test is flaky[^stability]. A sleep is not a fix. A sleep makes a test slow or flaky, because the same test needs different times in different environments[^stability-synch].
+
+Thus Compose and Espresso wait until the UI is idle before the next action or assertion[^stability]. But a wait knows only the work that it can see. If the app does work that the wait cannot see, the wait returns too early, and the assertion reads the old UI. This chapter builds a naive wait and shows the work that it cannot see. Then it follows the real path: `am instrument`, the `Instrumentation` object in the app process, and the wait of Espresso.
+
+[^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
+[^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
+[^stability]: Big test stability: [https://developer.android.com/training/testing/instrumented-tests/stability](https://developer.android.com/training/testing/instrumented-tests/stability)
+[^stability-synch]: Big test stability, "Test synchronization": [https://developer.android.com/training/testing/instrumented-tests/stability#synch](https://developer.android.com/training/testing/instrumented-tests/stability#synch)
