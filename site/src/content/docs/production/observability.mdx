@@ -68,7 +68,7 @@ A rate tells you that the app has a problem. To fix the problem, you need the de
 
 The rebuild is a crash reporter in plain Kotlin, in the module `samples/observability`. A rebuild does not import `android.*`, so two stand-ins take the place of the device.
 
-The files of an app stay on the disk after its process dies. `FakeDisk` stands in for the disk. It is a map that all processes of a test share:
+The files of an app stay on the disk after its process dies. `FakeDisk` stands in for the disk. It holds a map that all processes of a test share:
 
 <Snippet file="observability/src/main/kotlin/FakeProcess.kt" region="disk" />
 
