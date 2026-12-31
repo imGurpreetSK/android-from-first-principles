@@ -233,7 +233,7 @@ AGP does these steps in this order, all in the configuration phase[^extend-agp-f
 
 </GoDeeper>
 
-A plugin must not guess the names of AGP tasks. It must not add callbacks or dependencies to these tasks[^extend-agp-flow]. A plugin reads or changes the files between AGP tasks only through the `Artifacts` API[^androidcomponentsextension-103]. An artifact is a temporary or final file or directory that AGP produces in the build. For example, the `.class` files are temporary artifacts that later become dex files. The APK and the bundle are final artifacts[^artifacts-28]. A plugin gets an artifact as a lazy `Provider`[^artifacts-42], or adds its own task to the chain with `use(taskProvider)`[^artifacts-108].
+A plugin must not guess the names of AGP tasks. It must not add callbacks or dependencies to these tasks[^extend-agp-flow]. A plugin reads or changes the files between AGP tasks only through the `Artifacts` API[^androidcomponentsextension-103]. An artifact is a temporary or final file or directory that AGP produces in the build. For example, the `.class` files are temporary artifacts that later become dex files. The APK and the bundle are final artifacts[^artifacts-28]. A plugin gets an artifact as a lazy `Provider`[^artifacts-42]. For a task of its own that produces or consumes artifacts, a plugin calls `use(taskProvider)`. This call returns the operations for that task[^artifacts-108].
 
 ### Dependencies
 
