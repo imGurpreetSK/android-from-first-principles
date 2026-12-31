@@ -86,7 +86,7 @@ If the `ApplicationInfo` of an app has `FLAG_LARGE_HEAP`, `handleBindApplication
 
 By default, a configuration change destroys an activity and creates a new one. The [config-changes chapter](/state-survival/config-changes/) shows this. At the destroy, `ActivityThread` does these steps for the old activity:
 
-- `ActivityThread` keeps each activity in `mActivities` while the activity runs[^activitythread-4501]. At the destroy, it removes the activity from `mActivities`[^activitythread-6645].
+- `ActivityThread` keeps the record of each activity, an `ActivityClientRecord`, in `mActivities` while the activity runs[^activitythread-4501]. The record keeps the activity in its field `activity`[^activitythread-4555]. At the destroy, `ActivityThread` removes the record from `mActivities`[^activitythread-6645].
 - Unless the relaunch preserves the window, `ActivityThread` removes the window of the activity. It sets `Activity.mDecor` to null[^activitythread-6667].
 - `ActivityThread` schedules the final cleanup of the `ContextImpl` of the activity[^activitythread-6720].
 
@@ -123,7 +123,7 @@ The weak reference and the queue stand in for `java.lang.ref.WeakReference` and 
 
 <Snippet file="memory-leaks/src/main/kotlin/NaiveLeakWatcher.kt" region="watcher" />
 
-The tests call `watch()` after the framework drops its reference to the activity. StrictMode checks at the same point: `ActivityThread` removes the activity from `mActivities`, and then calls `StrictMode.decrementExpectedActivityCount`[^activitythread-6645].
+The tests call `watch()` after the framework drops its reference to the activity. StrictMode checks at the same point: `ActivityThread` removes the record of the activity from `mActivities`, and then calls `StrictMode.decrementExpectedActivityCount`[^activitythread-6645].
 
 A test gives the watcher a real leak. A root, the stand-in for a static field, keeps the activity `A1`. The watcher reports `A1`. After a GC, `A1` is still on the heap, so the report is correct:
 
@@ -137,7 +137,7 @@ The watcher checks before a GC runs. ART frees unreachable objects in a GC[^memo
 
 <Snippet file="memory-leaks/src/test/kotlin/NaiveLeakWatcherTest.kt" region="flaw" />
 
-While `A1` runs, a root keeps it, as `mActivities` keeps an activity while it runs. The configuration change destroys `A1` and creates `A2`. Then nothing keeps `A1`. The watcher reports `A1` as a leak. Then `heap.gc()` frees `A1`, so the report was false. The test passes, so the flaw occurs. On a device, the same watcher reports the old activity of each configuration change, if no GC runs between the destroy and the check.
+While `A1` runs, a root keeps it, as the record in `mActivities` keeps an activity while it runs. The configuration change destroys `A1` and creates `A2`. Then nothing keeps `A1`. The watcher reports `A1` as a leak. Then `heap.gc()` frees `A1`, so the report was false. The test passes, so the flaw occurs. On a device, the same watcher reports the old activity of each configuration change, if no GC runs between the destroy and the check.
 
 The platform has the same flaw in its instance count. The native method that counts the instances of a class visits each object on the heap, and runs no GC first[^heap-2262]. Its comment says: "Caller's responsibility to do GC if desired."[^vmdebug-303] Thus the count includes unreachable objects. The public API `Debug.getInstanceCount`[^debug-getinstancecount] calls this count[^debug-2328]. Its doc says that the method helps to find object leaks. The doc also says that the caller must run a GC first if the caller does not want to count unreachable objects[^debug-getinstancecount].
 
@@ -383,6 +383,7 @@ The output can also have lines of other processes. Read only the lines that name
 [^activitythread-8230]: ActivityThread.java, lines 8230–8231: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8230](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8230)
 [^heap-4073]: heap.cc, lines 4073–4079: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#4073](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#4073)
 [^activitythread-4501]: ActivityThread.java, lines 4501–4503: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4501](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4501)
+[^activitythread-4555]: ActivityThread.java, line 4555: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4555](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4555)
 [^activitythread-6645]: ActivityThread.java, lines 6645–6648: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6645](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6645)
 [^activitythread-6667]: ActivityThread.java, lines 6667–6703: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6667](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6667)
 [^activitythread-6720]: ActivityThread.java, lines 6720–6723: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6720](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6720)
