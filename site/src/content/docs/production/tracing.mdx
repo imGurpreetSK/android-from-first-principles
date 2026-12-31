@@ -85,6 +85,23 @@ The parser reads the list in order and makes slices. A slice has a name, a start
 
 Three tests pass. The sections of one thread nest. The sections of two processes stay apart, because each pid has its own stack. The parser drops an end event that has no open slice.
 
+## Where it breaks
+
+A process has many threads, and all of them write the same pid. The breaking test makes two writers with pid 100. One writer stands in for the main thread, and the other writer stands in for a worker thread of the same process:
+
+<Snippet file="tracing/src/test/kotlin/NaiveTraceParserTest.kt" region="flaw" />
+
+The events come in this order:
+
+1. At t=0, the main thread begins `inflate`.
+2. At t=1, the worker begins `decode`.
+3. At t=2, the main thread ends its section.
+4. At t=5, the worker ends its section.
+
+The parser has one stack for pid 100. `decode` goes on top of `inflate`, so it gets depth 1 and the parent `inflate`. At t=2, the end event of the main thread pops `decode`, so `decode` gets the duration 1. At t=5, the end event of the worker pops `inflate`, so `inflate` gets the duration 5. But on their own threads, `inflate` lasts 2 and `decode` lasts 4, each at depth 0. The test passes, so the flaw occurs.
+
+The cause is the message format. A message has the process ID but no thread ID, and an end event has no name. Thus a parser that reads only the messages cannot know which thread ended a section. libcutils writes the same messages[^trace-dev-cpp-72][^trace-dev-inc-187]. The real parser must get the thread from a different place.
+
 [^system-tracing]: Recording system traces with Perfetto: [https://perfetto.dev/docs/getting-started/system-tracing](https://perfetto.dev/docs/getting-started/system-tracing)
 [^trace-java-499]: Trace.java, lines 499–531: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499)
 [^custom-events]: Define custom events: [https://developer.android.com/topic/performance/tracing/custom-events](https://developer.android.com/topic/performance/tracing/custom-events)
