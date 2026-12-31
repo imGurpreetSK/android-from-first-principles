@@ -131,7 +131,7 @@ A permission check is only as strong as the identity that it checks. If the iden
 
 ### Each app gets an app ID
 
-At install, the package manager gives a new package the first free app ID at or above a start value. After boot, the start value is `FIRST_APPLICATION_UID`[^appidsettingmap-42][^appidsettingmap-154]. After an uninstall, the start value moves past the app ID of the removed app. Thus a new install does not get that app ID again before the next reboot[^appidsettingmap-99]. If the range is full, the method returns -1[^appidsettingmap-154]. The range goes from `FIRST_APPLICATION_UID` (10000) to `LAST_APPLICATION_UID` (19999)[^process-289].
+At install, the package manager gives a new package the first free app ID at or above a start value. After boot, the start value is `FIRST_APPLICATION_UID`[^appidsettingmap-42][^appidsettingmap-154]. After an uninstall, the start value moves past the app ID of the removed app. Thus a new install does not get that app ID again before the next reboot[^appidsettingmap-99]. If the range is full, `AppIdSettingMap.acquireAndRegisterNewAppId` returns -1[^appidsettingmap-154]. The range goes from `FIRST_APPLICATION_UID` (10000) to `LAST_APPLICATION_UID` (19999)[^process-289].
 
 A UID is the user ID × 100000 + the app ID[^userhandle-411][^userhandle-51]. Thus the same app has a different UID in each user, but the same app ID. The [zygote chapter](/launch-path/zygote/) shows how the app process takes this UID at fork.
 
