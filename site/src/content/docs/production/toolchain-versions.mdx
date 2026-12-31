@@ -144,7 +144,7 @@ Since Android 15, and in some later builds of Android 14 from `android-14.0.0_r2
 
 Since Android 16, and in some later builds of Android 15 from `android-15.0.0_r20`, `Build.VERSION.SDK_INT_FULL` gives the major and the minor SDK version[^build-16-433]. Android 16 is API level 36[^test-debug-learn-more]. Before you read `SDK_INT_FULL`, make sure that `SDK_INT` is 36 or higher.
 
-`adb shell dumpsys platform_compat` lists each change of the table[^test-debug-identify-adb]. `PlatformCompat.dump` prints each change with `CompatChange.toString()`[^platformcompat-504][^compatconfig-725]. Each line has the ID, the name and `enableSinceTargetSdk`. If a package has an override, the line also has `packageOverrides` and `rawOverrides`[^compatchange-363]. The page of the tools shows `enableAfterTargetSdk=` in this output[^test-debug-identify-adb], but at `android-17.0.0_r1` the code prints `enableSinceTargetSdk=`[^compatchange-363]. Prompt 2 of "Try it" reads one line.
+`adb shell dumpsys platform_compat` lists each change of the table[^test-debug-identify-adb]. `PlatformCompat.dump` prints each change with `CompatChange.toString()`[^platformcompat-504][^compatconfig-725]. Each line has the ID. If the change has a name, the line also has the name. If targetSdk gates the change, the line also has `enableSinceTargetSdk`. If a package has an override, the line also has `packageOverrides` and `rawOverrides`[^compatchange-363]. The page of the tools shows `enableAfterTargetSdk=` in this output[^test-debug-identify-adb], but at `android-17.0.0_r1` the code prints `enableSinceTargetSdk=`[^compatchange-363]. Prompt 2 of "Try it" reads one line.
 
 ### The app process gets the result at start
 
@@ -359,7 +359,7 @@ The output has one line for each change. Find the line of 263076149:
 ChangeId(263076149; name=ENABLE_STRICT_VALIDATION; enableSinceTargetSdk=34)
 ```
 
-`CompatChange.toString()` writes the ID, the name and `enableSinceTargetSdk`. If no package has an override, the line has no `packageOverrides`[^compatchange-363]. With no override, the change is on for each app that targets 34 or higher.
+For this change, `CompatChange.toString()` writes the ID, the name and `enableSinceTargetSdk`. If no package has an override, the line has no `packageOverrides`[^compatchange-363]. With no override, the change is on for each app that targets 34 or higher.
 
 ### 3. Turn the change off for one app
 
