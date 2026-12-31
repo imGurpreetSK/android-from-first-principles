@@ -200,9 +200,9 @@ For local tests, AGP includes a library with all public APIs of the Android fram
 
 `MockableJarGenerator` of AGP 9.5.0 makes the library. It removes the `final` flag from each class, method and inner class, and from each public instance field. It also removes the `native` flag from each method[^mockablejargenerator-152]. Then it changes the body of each method[^mockablejargenerator-180]:
 
-- It does not change an abstract method, or an enum method of an enum class.
+- It does not change an abstract method. In an enum class, it does not change the static initializer, `valueOf`, `values` and `$values`.
 - A constructor keeps its call to the parent constructor, and then returns.
-- If `returnDefaultValues` is true, each other method returns at once, with 0, false, null or no value. A static initializer always gets this body.
+- If `returnDefaultValues` is true, each other method returns at once, with 0, false, null or no value. Each static initializer that it changes always gets this body.
 - Otherwise, the method throws `RuntimeException("Method <name> in <class> not mocked. See …")`[^mockablejargenerator-237].
 
 </GoDeeper>
