@@ -149,6 +149,84 @@ The `ReferenceQueueDaemon` thread waits for the pending list and takes it. Then 
 
 </GoDeeper>
 
+## The real thing
+
+### StrictMode counts, runs a GC and counts again
+
+StrictMode has a leak check for activities. `detectActivityLeaks()` turns it on[^strictmode-876]. The check uses two counts for each activity class:
+
+- Each activity makes an instance tracker in a field[^activity-1023]. The constructor of the tracker adds 1 to the tracker count of the class. Only the `finalize()` method of the tracker subtracts 1[^strictmode-3500]. Thus the tracker count goes down only after a GC and the finalizer.
+- Right after `ActivityThread` creates an activity object, it calls `StrictMode.incrementExpectedActivityCount`[^activitythread-4471]. This method adds 1 to the expected count of the class[^strictmode-3145].
+
+At the destroy, `ActivityThread` calls `StrictMode.decrementExpectedActivityCount`[^activitythread-6645]. This method subtracts 1 from the expected count. The limit is the expected count + 1[^strictmode-3164]. Then the method checks in two steps[^strictmode-3188]:
+
+1. A quick check: if the tracker count is not above the limit, the method returns.
+2. If the tracker count is above the limit, the method runs `System.gc()`, `System.runFinalization()` and `System.gc()`. Then it counts the instances on the heap with `VMDebug.countInstancesOfClass`. It reports an `InstanceCountViolation` only if this count is above the limit.
+
+The GC before the count is the fix for the flaw of the rebuild. A comment in the method gives the cost: an explicit GC can take 80 ms, and the count of instances 30 ms[^strictmode-3188].
+
+The violation has the message `<class>; instances=<n>; limit=<n>`[^instancecountviolation-27]. `penaltyLog()` logs the violations[^strictmode-1292] with the tag `StrictMode` and the text `StrictMode policy violation:`[^strictmode-422]. StrictMode does not log the same violation again within 1 second[^strictmode-208][^strictmode-2791]. Prompt 3 of "Try it" shows the check on the launch app.
+
+### dumpsys meminfo runs a GC before it counts
+
+`dumpsys meminfo` shows an Objects section with the counts of `Views`, `ViewRootImpl`, `AppContexts` and `Activities`. The `Activities` count helps to find leaked `Activity` objects that static references keep[^dumpsys-meminfo]. In `ActivityThread.java`, `dumpMemInfo` runs `Runtime.gc()` before it counts. Its comment gives the reason: the count includes unreachable objects[^activitythread-1863]. Then it prints the counts in the Objects section[^activitythread-1935]. Prompt 2 of "Try it" reads this section.
+
+### The final cleanup removes leaked receivers
+
+An activity can also leak a registration. At the destroy, `ActivityThread` schedules the final cleanup of the `ContextImpl` of the activity[^activitythread-6720]. The final cleanup calls `LoadedApk.removeContextRegistrations` with the activity[^contextimpl-3882]. For each `BroadcastReceiver` that the activity did not unregister, `LoadedApk` does these steps[^loadedapk-1747]:
+
+1. It logs an error with the tag `ActivityThread` and the stack of the registration: `<what> <who> has leaked IntentReceiver <receiver> that was originally registered here. Are you missing a call to unregisterReceiver()?` For an activity, `<what>` is `Activity` and `<who>` is the class name of the activity[^activitythread-6720].
+2. If `detectLeakedRegistrationObjects()` is on[^strictmode-987], it also reports a StrictMode violation.
+3. It unregisters the receiver.
+
+`LoadedApk` does the same for each `ServiceConnection` that the activity did not unbind[^loadedapk-1777]. The log of step 1 does not need StrictMode, so it shows in each app. Prompt 3 of "Try it" shows it.
+
+<GoDeeper title="CloseGuard and leaked resources">
+
+A leak can also be a resource that the app does not release, for example a `Closeable` that the app does not close. `CloseGuard` finds such a resource. A class opens its guard when it gets the resource, and closes the guard in its cleanup method. Its `finalize()` method calls `warnIfOpen()`[^closeguard-29]. If the guard is still open, `CloseGuard` reports "A resource was acquired at attached stack trace but never released."[^closeguard-140][^closeguard-346]
+
+If the policy has `detectLeakedClosableObjects()`[^strictmode-976], `setVmPolicy` turns on `CloseGuard`[^strictmode-2254][^strictmode-1443]. Then the reporter of StrictMode reports each open guard as a violation[^strictmode-2164].
+
+</GoDeeper>
+
+### LeakCanary waits, polls the queue and runs a GC
+
+LeakCanary 2.14 finds a leak in 4 steps: it detects retained objects, dumps the heap, analyzes the heap and puts the leaks in categories[^lc-how]. The first step avoids the flaw of the rebuild:
+
+1. LeakCanary registers `ActivityLifecycleCallbacks`. In `onActivityDestroyed`, it tells its watcher to expect the activity to become weakly reachable soon[^activitywatcher-16].
+2. `ObjectWatcher` makes a `KeyedWeakReference` to the activity, with its `ReferenceQueue`. It does not decide at once. It gives the task `moveToRetained` to an executor[^objectwatcher-139]. The executor of `AppWatcher` posts the task to the main `Handler` after `retainedDelayMillis`[^appwatcher-34], 5 seconds by default[^appwatcher-93].
+3. Before each decision, `ObjectWatcher` polls its queue, and removes each watched object whose reference is in the queue[^objectwatcher-193]. LeakCanary calls an object retained only if `ObjectWatcher` still watches it after the delay[^objectwatcher-184].
+
+Before a heap dump, `HeapDumpTrigger.checkRetainedObjects` reads the count of retained objects. If the count is above 0, it runs a GC and reads the count again[^heapdumptrigger-134]:
+
+- If the new count is 0, it does not dump the heap[^heapdumptrigger-282].
+- If the new count is below `retainedVisibleThreshold`, 5 by default[^leakcanary-71], and the app is visible or became invisible less than `retainedDelayMillis` ago, it does not dump the heap. It checks again after 2 seconds[^heapdumptrigger-69][^heapdumptrigger-327][^heapdumptrigger-418].
+- It does not dump the heap if it dumped the heap less than 60 seconds ago[^heapdumptrigger-143][^heapdumptrigger-420].
+
+The GC of LeakCanary is `GcTrigger.Default`. It calls `Runtime.getRuntime().gc()`. Then it sleeps 100 ms, because no API waits for the reference queue daemon to move the references to their queues. Then it calls `System.runFinalization()`[^gctrigger-33]. A comment says that this code comes from AOSP[^gctrigger-18].
+
+Thus LeakCanary avoids the false report of the rebuild. It waits, so that a GC can run, and it polls its queue before it decides. Before a heap dump, it runs its own GC and counts again.
+
+Since Android 12, all apps: Back does not finish a launcher activity at the root of its task. The system moves the activity and its task to the background[^android12-back-press]. Thus Back does not destroy that activity, and a leak check at the destroy does not run for it. To test a leak check on such an activity, destroy the activity with a configuration change, as the device prompts of "Try it" do.
+
+### The heap dump shows the path
+
+A retained object is only a possible leak[^lc-detecting]. To find the cause, a tool dumps the heap and finds the path from a GC root:
+
+- LeakCanary dumps the heap with the platform API `Debug.dumpHprofData`[^androiddebugheapdumper-12][^leakcanary-178]. The doc of `Debug.dumpHprofData` says that the call can cause a GC[^debug-2164].
+- `Debug.dumpHprofData` calls `VMDebug.dumpHprofData`[^debug-2164], and the native method calls `hprof::DumpHeap`[^vmdebug-284]. `DumpHeap` suspends all threads while it writes the dump[^hprof-1624].
+- The heap dump records each GC root with its root type. `Hprof::VisitRoot` maps each ART root type to an HPROF root tag, for example `HPROF_ROOT_STICKY_CLASS` and `HPROF_ROOT_JNI_GLOBAL`[^hprof-1595]. Thus a heap analyzer can find the path from a GC root to a leaked object.
+
+LeakCanary analyzes the dump with Shark. For each retained object, Shark finds the path of references that keeps the object on the heap: the leak trace[^lc-analyzing]. LeakCanary puts each leak in one of two categories. An application leak is in the code of the app. A library leak is a known bug in code that the app does not control[^lc-categorizing].
+
+For each instance, the heap dump view of the Android Studio profiler shows Depth and Retained Size, with other columns. Depth is the shortest number of hops from any GC root. Retained Size is the memory that the instance dominates in the dominator tree[^heap-dump-overview]. The Activity/Fragment leaks filter shows the instances that can be leaks[^heap-dump-find]. The memory profiler also integrates LeakCanary[^manage-monitor]. To open an Android heap dump in a Java SE tool, convert it with `hprof-conv`[^heap-dump-export].
+
+<GoDeeper title="how Shark finds the shortest path">
+
+Shark finds the shortest path from a GC root to each leaked object[^pathfinder-22]. It starts at the GC roots and visits the heap graph breadth first, with a queue. It stops when it has a path to each leaked object, unless it also computes the retained sizes[^pathfinder-145]. It visits the references that it marks as "to visit last" only after the main queue is empty[^pathfinder-179].
+
+</GoDeeper>
+
 [^memory-overview-gc]: Overview of memory management, "Garbage collection": [https://developer.android.com/topic/performance/memory-overview#gc](https://developer.android.com/topic/performance/memory-overview#gc)
 [^memory-overview]: Overview of memory management: [https://developer.android.com/topic/performance/memory-overview](https://developer.android.com/topic/performance/memory-overview)
 [^package-info-105]: package-info.java, lines 105–108: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105)
@@ -194,3 +272,59 @@ The `ReferenceQueueDaemon` thread waits for the pending list and takes it. Then 
 [^daemons-245]: Daemons.java, lines 245–280: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/libart/src/main/java/java/lang/Daemons.java#245](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/libart/src/main/java/java/lang/Daemons.java#245)
 [^referencequeue-231]: ReferenceQueue.java, lines 231–279: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#231](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#231)
 [^referencequeue-162]: ReferenceQueue.java, lines 162–174: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#162](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#162)
+[^strictmode-876]: StrictMode.java, lines 876–879: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#876](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#876)
+[^activity-1023]: Activity.java, line 1023: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#1023](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#1023)
+[^strictmode-3500]: StrictMode.java, lines 3500–3540: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3500](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3500)
+[^activitythread-4471]: ActivityThread.java, lines 4471–4473: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4471](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4471)
+[^strictmode-3145]: StrictMode.java, lines 3145–3161: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3145](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3145)
+[^strictmode-3164]: StrictMode.java, lines 3164–3186: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3164](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3164)
+[^strictmode-3188]: StrictMode.java, lines 3188–3209: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3188](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#3188)
+[^instancecountviolation-27]: InstanceCountViolation.java, lines 27–28: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/strictmode/InstanceCountViolation.java#27](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/strictmode/InstanceCountViolation.java#27)
+[^strictmode-1292]: StrictMode.java, lines 1292–1295: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1292](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1292)
+[^strictmode-422]: StrictMode.java, lines 422–431: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#422](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#422)
+[^strictmode-208]: StrictMode.java, line 208: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#208](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#208)
+[^strictmode-2791]: StrictMode.java, lines 2791–2807: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2791](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2791)
+[^activitythread-1863]: ActivityThread.java, lines 1863–1876: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1863](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1863)
+[^activitythread-1935]: ActivityThread.java, lines 1935–1941: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1935](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#1935)
+[^contextimpl-3882]: ContextImpl.java, lines 3882–3888: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ContextImpl.java#3882](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ContextImpl.java#3882)
+[^loadedapk-1747]: LoadedApk.java, lines 1747–1775: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#1747](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#1747)
+[^strictmode-987]: StrictMode.java, lines 987–993: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#987](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#987)
+[^loadedapk-1777]: LoadedApk.java, lines 1777–1799: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#1777](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/LoadedApk.java#1777)
+[^closeguard-29]: CloseGuard.java, lines 29–59: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/dalvik/src/main/java/dalvik/system/CloseGuard.java#29](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/dalvik/src/main/java/dalvik/system/CloseGuard.java#29)
+[^closeguard-140]: CloseGuard.java, lines 140–141: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/dalvik/src/main/java/dalvik/system/CloseGuard.java#140](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/dalvik/src/main/java/dalvik/system/CloseGuard.java#140)
+[^closeguard-346]: CloseGuard.java, lines 346–357: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/dalvik/src/main/java/dalvik/system/CloseGuard.java#346](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/dalvik/src/main/java/dalvik/system/CloseGuard.java#346)
+[^strictmode-976]: StrictMode.java, lines 976–985: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#976](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#976)
+[^strictmode-2254]: StrictMode.java, lines 2254–2257: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2254](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2254)
+[^strictmode-1443]: StrictMode.java, lines 1443–1448: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1443](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#1443)
+[^strictmode-2164]: StrictMode.java, lines 2164–2175: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2164](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2164)
+[^lc-how]: How LeakCanary works: [https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/](https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/)
+[^activitywatcher-16]: ActivityWatcher.kt, lines 16–27: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher-android-core/src/main/java/leakcanary/ActivityWatcher.kt#L16-L27](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher-android-core/src/main/java/leakcanary/ActivityWatcher.kt#L16-L27)
+[^objectwatcher-139]: ObjectWatcher.kt, lines 139–163: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/ObjectWatcher.kt#L139-L163](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/ObjectWatcher.kt#L139-L163)
+[^appwatcher-34]: AppWatcher.kt, lines 34–38: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher-android-core/src/main/java/leakcanary/AppWatcher.kt#L34-L38](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher-android-core/src/main/java/leakcanary/AppWatcher.kt#L34-L38)
+[^appwatcher-93]: AppWatcher.kt, line 93: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher-android-core/src/main/java/leakcanary/AppWatcher.kt#L93](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher-android-core/src/main/java/leakcanary/AppWatcher.kt#L93)
+[^objectwatcher-193]: ObjectWatcher.kt, lines 193–203: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/ObjectWatcher.kt#L193-L203](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/ObjectWatcher.kt#L193-L203)
+[^objectwatcher-184]: ObjectWatcher.kt, lines 184–191: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/ObjectWatcher.kt#L184-L191](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/ObjectWatcher.kt#L184-L191)
+[^heapdumptrigger-134]: HeapDumpTrigger.kt, lines 134–139: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L134-L139](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L134-L139)
+[^heapdumptrigger-282]: HeapDumpTrigger.kt, lines 282–289: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L282-L289](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L282-L289)
+[^leakcanary-71]: LeakCanary.kt, line 71: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/LeakCanary.kt#L71](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/LeakCanary.kt#L71)
+[^heapdumptrigger-69]: HeapDumpTrigger.kt, lines 69–73: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L69-L73](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L69-L73)
+[^heapdumptrigger-327]: HeapDumpTrigger.kt, lines 327–343: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L327-L343](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L327-L343)
+[^heapdumptrigger-418]: HeapDumpTrigger.kt, line 418: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L418](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L418)
+[^heapdumptrigger-143]: HeapDumpTrigger.kt, lines 143–155: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L143-L155](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L143-L155)
+[^heapdumptrigger-420]: HeapDumpTrigger.kt, line 420: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L420](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/internal/HeapDumpTrigger.kt#L420)
+[^gctrigger-33]: GcTrigger.kt, lines 33–54: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/GcTrigger.kt#L33-L54](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/GcTrigger.kt#L33-L54)
+[^gctrigger-18]: GcTrigger.kt, lines 18–21: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/GcTrigger.kt#L18-L21](https://github.com/square/leakcanary/blob/v2.14/leakcanary-object-watcher/src/main/java/leakcanary/GcTrigger.kt#L18-L21)
+[^android12-back-press]: Android 12 behavior changes: all apps, "Root launcher activities are no longer finished on Back press": [https://developer.android.com/about/versions/12/behavior-changes-all#back-press](https://developer.android.com/about/versions/12/behavior-changes-all#back-press)
+[^lc-detecting]: How LeakCanary works, "1. Detecting retained objects": [https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#1-detecting-retained-objects](https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#1-detecting-retained-objects)
+[^androiddebugheapdumper-12]: AndroidDebugHeapDumper.kt, lines 12–15: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/AndroidDebugHeapDumper.kt#L12-L15](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/AndroidDebugHeapDumper.kt#L12-L15)
+[^leakcanary-178]: LeakCanary.kt, line 178: [https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/LeakCanary.kt#L178](https://github.com/square/leakcanary/blob/v2.14/leakcanary-android-core/src/main/java/leakcanary/LeakCanary.kt#L178)
+[^debug-2164]: Debug.java, lines 2164–2174: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Debug.java#2164](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Debug.java#2164)
+[^vmdebug-284]: dalvik_system_VMDebug.cc, lines 284–286: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMDebug.cc#284](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMDebug.cc#284)
+[^hprof-1624]: hprof.cc, lines 1624–1634: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/hprof/hprof.cc#1624](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/hprof/hprof.cc#1624)
+[^hprof-1595]: hprof.cc, lines 1595–1617: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/hprof/hprof.cc#1595](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/hprof/hprof.cc#1595)
+[^heap-dump-overview]: Capture a heap dump, "Heap dump overview": [https://developer.android.com/studio/profile/capture-heap-dump#heap-dump-overview](https://developer.android.com/studio/profile/capture-heap-dump#heap-dump-overview)
+[^manage-monitor]: Manage your app's memory, "Monitor available memory and memory usage": [https://developer.android.com/topic/performance/memory/manage-app-memory#monitor](https://developer.android.com/topic/performance/memory/manage-app-memory#monitor)
+[^heap-dump-export]: Capture a heap dump, "Export and import a heap dump recording": [https://developer.android.com/studio/profile/capture-heap-dump#export-import-heap-dump](https://developer.android.com/studio/profile/capture-heap-dump#export-import-heap-dump)
+[^pathfinder-22]: PathFinder.kt, lines 22–28: [https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L22-L28](https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L22-L28)
+[^pathfinder-145]: PathFinder.kt, lines 145–172: [https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L145-L172](https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L145-L172)
+[^pathfinder-179]: PathFinder.kt, lines 179–190: [https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L179-L190](https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L179-L190)
