@@ -55,4 +55,29 @@ class NaiveTraceParserTest {
 
         assertEquals(listOf(Slice("draw", ts = 1, dur = 1, depth = 0, parent = null)), NaiveTraceParser.parse(buffer))
     }
+
+    // region flaw
+    @Test
+    fun naiveParser_closesWrongSlice_whenTwoThreadsInterleave() {
+        val buffer = mutableListOf<Marker>()
+        var now = 0L
+        // Two writers with one pid: the main thread and a worker thread of one process.
+        val main = NaiveTraceWriter(pid = 100, buffer) { now }
+        val worker = NaiveTraceWriter(pid = 100, buffer) { now }
+
+        main.begin("inflate")
+        now = 1; worker.begin("decode")
+        now = 2; main.end()
+        now = 5; worker.end()
+
+        // On their threads, "inflate" lasts 2 and "decode" lasts 4, each at depth 0.
+        assertEquals(
+            listOf(
+                Slice("decode", ts = 1, dur = 1, depth = 1, parent = "inflate"),
+                Slice("inflate", ts = 0, dur = 5, depth = 0, parent = null),
+            ),
+            NaiveTraceParser.parse(buffer),
+        )
+    }
+    // endregion
 }
