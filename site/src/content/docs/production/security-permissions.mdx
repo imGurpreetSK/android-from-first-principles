@@ -293,7 +293,7 @@ Since Android 16, an app can opt in to strict intent resolution for its componen
 
 ## Mental model
 
-At install, the package manager gives each app an app ID from 10000. In each user, the UID of the app comes from the user ID and the app ID. The policy grants each normal permission at install, and each signature permission by certificate. A runtime permission waits for the user, who taps Allow in a dialog of the permission controller app. system_server keeps the grants by app ID and user. When an app calls a service, the Binder driver gives the receiver the UID of the sender. The receiver checks the permission for that UID, not for a package name that the caller wrote. If a call has a package name, the system checks that the package belongs to the UID. If the user revokes a runtime permission, the system kills all processes of the UID.
+At install, the package manager gives each app an app ID from 10000. In each user, the UID of the app comes from the user ID and the app ID. The policy grants each normal permission at install, and each signature permission by certificate. A runtime permission waits for the user, who taps Allow in a dialog of the permission controller app. system_server keeps the grants by app ID and user. When an app calls a service, the Binder driver gives the receiver the UID of the sender. The receiver checks the permission for that UID, not for a package name that the caller wrote. Some system APIs also take a package name. They check that the package belongs to the UID. If the user revokes a runtime permission, the system kills all processes of the UID.
 
 ```mermaid
 flowchart TD
