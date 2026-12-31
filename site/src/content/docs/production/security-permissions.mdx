@@ -93,6 +93,30 @@ A permission is a name. An app requests a permission with a `<uses-permission>` 
 
 Each check needs two facts: who calls, and what that caller has. This chapter builds a permission check in which the caller states its own identity. Then it shows how the platform gets an identity that the caller cannot change.
 
+## Build it naive
+
+The rebuild is a permission manager and a contacts service in plain Kotlin, in the module `samples/security-permissions`. It uses no Android types.
+
+`NaivePermissionManager` keeps the permission state of the installed apps. At install, it gives each package the next app ID, from 10000. A small map gives the protection level of each permission. `INTERNET` is normal and `READ_CONTACTS` is dangerous, as in the platform manifest[^manifest-internet][^manifest-read-contacts]. The manager grants each requested normal permission at install. A dangerous permission stays ungranted until `userGrants`, the stand-in for a tap on Allow:
+
+<Snippet file="security-permissions/src/main/kotlin/NaivePermissionManager.kt" region="manager" />
+
+The platform also starts app IDs at 10000, the constant `FIRST_APPLICATION_UID`[^process-289][^appidsettingmap-42]. The rebuild has only user 0. For user 0, the UID of an app is equal to its app ID[^userhandle-411]. Thus the grant table of the rebuild uses the UID as its key.
+
+A `Request` is the stand-in for a Binder call. The app that sends a request writes `callerPackage`, so the app can write any package name. `FakeTransport` is the stand-in for the Binder driver. It writes the UID of the sender into `callingUid` of each request, over any value that the sender wrote:
+
+<Snippet file="security-permissions/src/main/kotlin/NaiveContactsService.kt" region="call" />
+
+`NaiveContactsService` returns the contacts only if the caller has `READ_CONTACTS`. It finds the UID from `callerPackage` and checks the grant of that UID. If the check fails, it throws `SecurityException`:
+
+<Snippet file="security-permissions/src/main/kotlin/NaiveContactsService.kt" region="service" />
+
+The tests install two apps. `com.example.dialer` requests `READ_CONTACTS`, and the user grants it. `com.example.evil` requests no permission:
+
+<Snippet file="security-permissions/src/test/kotlin/NaiveContactsServiceTest.kt" region="setup" />
+
+Four tests check normal calls. The manager grants a normal permission at install, and it grants a dangerous permission only after `userGrants`. The dialer gets the contacts. If the evil app names its own package, it gets a `SecurityException`.
+
 [^app-sandbox]: Application Sandbox: [https://source.android.com/docs/security/app-sandbox](https://source.android.com/docs/security/app-sandbox)
 [^installd-852]: InstalldNativeService.cpp, lines 852–877: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852)
 [^permissions-md-definitions]: Permissions.md, "Definitions": [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions)
@@ -100,3 +124,8 @@ Each check needs two facts: who calls, and what that caller has. This chapter bu
 [^perm-overview-install-time]: Permissions on Android, "Install-time permissions": [https://developer.android.com/guide/topics/permissions/overview#install-time](https://developer.android.com/guide/topics/permissions/overview#install-time)
 [^perm-overview-runtime]: Permissions on Android, "Runtime permissions": [https://developer.android.com/guide/topics/permissions/overview#runtime](https://developer.android.com/guide/topics/permissions/overview#runtime)
 [^perm-overview-special]: Permissions on Android, "Special permissions": [https://developer.android.com/guide/topics/permissions/overview#special](https://developer.android.com/guide/topics/permissions/overview#special)
+[^manifest-internet]: core/res/AndroidManifest.xml, lines 2325–2331: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/res/AndroidManifest.xml#2325](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/res/AndroidManifest.xml#2325)
+[^manifest-read-contacts]: core/res/AndroidManifest.xml, lines 903–911: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/res/AndroidManifest.xml#903](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/res/AndroidManifest.xml#903)
+[^process-289]: Process.java, lines 289–300: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Process.java#289](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Process.java#289)
+[^appidsettingmap-42]: AppIdSettingMap.java, line 42: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/AppIdSettingMap.java#42](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/AppIdSettingMap.java#42)
+[^userhandle-411]: UserHandle.java, lines 411–417: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/UserHandle.java#411](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/UserHandle.java#411)
