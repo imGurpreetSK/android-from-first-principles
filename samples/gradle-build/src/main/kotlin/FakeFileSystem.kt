@@ -14,7 +14,7 @@ class FakeFileSystem {
         files[path] = FakeFile(bytes, ++clock)
     }
 
-    // Puts back a saved file with its old mtime, as `cp -p` does.
+    // Puts back a saved file with its old mtime.
     fun restore(path: String, file: FakeFile) {
         files[path] = file
     }

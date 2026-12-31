@@ -35,7 +35,7 @@ class NaiveBuildTest {
         fs.write("Main.kt", "v2")
         build.run(tasks(), "dex")
 
-        // cp -p puts back v1 with its old mtime. Main.class is newer, so NaiveBuild skips compile.
+        // v1 comes back with its old mtime. Main.class is newer, so NaiveBuild skips compile.
         fs.restore("Main.kt", v1)
 
         assertEquals(emptyList<String>(), build.run(tasks(), "dex"))
