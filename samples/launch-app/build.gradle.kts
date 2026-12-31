@@ -130,6 +130,13 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the startup-performance chapter. Its device prompts run installStartupPerformanceRelease. Its Baseline Profile rules are in src/startupPerformance/baselineProfiles/.
+        create("startupPerformance") {
+            dimension = "chapter"
+            applicationIdSuffix = ".startupPerformance"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
@@ -147,4 +154,6 @@ dependencies {
     // The version of the checked stamp of the files-and-datastore chapter. datastore-preferences 1.3.0 asks for kotlin-stdlib 2.2.20, so the second line sets 2.4.21, the Kotlin version of samples/.
     "filesAndDatastoreImplementation"("androidx.datastore:datastore-preferences:1.3.0")
     "filesAndDatastoreImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    // The version of the checked stamp of the startup-performance chapter.
+    "startupPerformanceImplementation"("androidx.profileinstaller:profileinstaller:1.4.1")
 }
