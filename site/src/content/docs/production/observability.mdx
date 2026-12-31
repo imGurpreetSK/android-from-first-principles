@@ -149,7 +149,7 @@ This is the fix for the flaw of the rebuild. `AppExitInfoTracker` in `system_ser
 3. The exit status from zygote. Zygote sends the PID, the UID and the exit status of a child process to `system_server`[^processlist-5661][^tracker-388].
 4. The death of the process. A Binder death recipient tells the activity manager that an app process died[^ams-1666]. The cleanup calls `ProcessList.noteProcessDiedLocked`[^ams-14391], which tells the tracker[^processlist-5810].
 
-When the death arrives, the tracker finds the record of the PID, or adds a new record. Then it applies the report of lmkd or the status from zygote: `REASON_LOW_MEMORY` for an lmkd kill, or `REASON_EXIT_SELF` with the exit code. If the reason is still unknown and a signal ended the process, the reason is `REASON_SIGNALED` with the signal number[^tracker-402][^tracker-511].
+When the death arrives, the tracker finds the record of the PID, or adds a new record. Then it applies the report of lmkd or the status from zygote. A report of lmkd gives `REASON_LOW_MEMORY`. If the process exited by itself, the status gives `REASON_EXIT_SELF` with the exit code. If a signal ended the process and the reason is still unknown, the reason is `REASON_SIGNALED` with the signal number[^tracker-402][^tracker-511].
 
 A later kill decision does not change a record with `REASON_ANR`, `REASON_CRASH` or `REASON_CRASH_NATIVE`. The tracker adds a new record for that decision[^tracker-441][^tracker-457].
 
