@@ -50,3 +50,94 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+ART manages the memory of an app. It keeps track of each allocation. A garbage collection (GC) finds the objects that the program cannot use in the future, and frees their memory. The app does not control when a GC runs[^memory-overview-gc]. The app cannot free an object itself. To free memory, the app must drop its references to the objects[^memory-overview].
+
+The reachability of an object decides if ART can free it:
+
+- An object is strongly reachable if a thread can reach it with no reference object on the path[^package-info-105].
+- An object is weakly reachable if it is not strongly or softly reachable, but a path through a weak reference reaches it[^package-info-113].
+- An object that no path reaches is unreachable. ART can free it[^package-info-122].
+
+Each path starts at a GC root. ART names the kinds of GC root, for example a JNI global reference, a Java frame, a sticky class and a thread object[^gc-root-40].
+
+A memory leak is a programming error: the app keeps a reference to an object that it no longer needs. Thus ART cannot free the memory of the object[^lc-what]. In GC terms, a leak is a path of strong references from a GC root to an object that the app no longer needs[^lc-analyzing]. Usually, a reference in a static field causes the leak[^manage-app-memory]. For example, after `onDestroy()`, the app no longer needs the activity. If a static field keeps the activity, ART cannot free it[^lc-what].
+
+Leaks add up. Memory use grows, and GCs run more often and use more CPU. This causes jank, UI freezes and ANR reports. At the end, the app gets an `OutOfMemoryError`[^lc-why]. Android sets a hard limit on the heap of each app. If the app is at the limit and tries to allocate more, it can get an `OutOfMemoryError`[^memory-overview-restrict]. Before ART throws the error, it runs a full GC that also clears soft references[^heap-2085]. If the allocation still fails, ART runs more full GCs while the GCs free much memory[^heap-2125]. These GCs do not free a leaked object, because a path from a GC root reaches it. If the allocation still fails after the GCs, ART throws the error with this message[^heap-1561]:
+
+```
+Failed to allocate a <n> byte allocation with <n> free bytes and <size> until OOM, target footprint <n>, growth limit <n>
+```
+
+When memory is low, the system also kills cached processes. It takes into account the processes that hold the most memory[^memory-overview-switch]. The [process-death chapter](/state-survival/process-death/) shows how `lmkd` kills a process.
+
+Since Android 17, all apps: Android 17 adds app memory limits that depend on the total RAM of the device. The limits target memory leaks and other outliers[^android17-memory-limits]. On a device with these limits, `am memory-limiter` changes the limits[^android17-mem-limit-test]. To check if the limits affected a session of the app, read `ApplicationExitInfo`. On Android 17.0 and 17 QPR1, `getReason()` returns `REASON_OTHER` for such a session, and `getDescription()` contains `MemoryLimiter:AnonSwap`[^android17-memory-limits]. The [images-and-memory chapter](/data-io/images-and-memory/) shows how the limiter works. The observability chapter covers `ApplicationExitInfo`.
+
+<GoDeeper title="a larger heap limit">
+
+If the `ApplicationInfo` of an app has `FLAG_LARGE_HEAP`, `handleBindApplication` calls `VMRuntime.clearGrowthLimit()`[^activitythread-8230]. In ART, `ClearGrowthLimit` sets the growth limit to the capacity of the heap[^heap-4073]. This change moves only the limit. The leaked objects stay reachable, so the GCs still cannot free them. A leak that grows can fill the larger heap too.
+
+</GoDeeper>
+
+By default, a configuration change destroys an activity and creates a new one. The [config-changes chapter](/state-survival/config-changes/) shows this. At the destroy, `ActivityThread` does these steps for the old activity:
+
+- `ActivityThread` keeps each activity in `mActivities` while the activity runs[^activitythread-4501]. At the destroy, it removes the activity from `mActivities`[^activitythread-6645].
+- Unless the relaunch preserves the window, `ActivityThread` removes the window of the activity. It sets `Activity.mDecor` to null[^activitythread-6667].
+- `ActivityThread` schedules the final cleanup of the `ContextImpl` of the activity[^activitythread-6720].
+
+If the old activity stays on the heap after a GC, a path of strong references from a GC root still reaches it. The path can start in app code. The path can also start in code that the app does not control. LeakCanary calls this type of leak a library leak[^lc-categorizing].
+
+A leaked activity keeps more than itself:
+
+- An activity keeps its window, a `PhoneWindow`, in `mWindow`[^activity-948][^activity-9232]. The `PhoneWindow` keeps its `DecorView`, the top-level view of the window, in `mDecor`[^phonewindow-229]. `ActivityThread` sets `Activity.mDecor` to null, but `PhoneWindow.mDecor` still keeps the decor view. Thus a leaked activity can also keep its view tree.
+- A `View` keeps the `Context` that created it in `mContext`[^view-5397][^view-6016]. Thus a reference to one `View` or `Drawable` can leak the activity that it comes from[^dumpsys-meminfo].
+
+These mistakes often leak an activity:
+
+- An object that survives the recreation of the activity keeps the activity in a `Context` field[^lc-causes].
+- The app registers a listener or a receiver, and does not unregister it at the end of the lifecycle[^lc-causes].
+- A non-static inner class, for example a `Runnable`, keeps the activity. A long-lived reference keeps Compose state, a state holder or a lambda that captures a `Context`. A `DisposableEffect` does not remove a listener in `onDispose`. A cache keeps objects longer than necessary[^heap-dump-find].
+
+If the app releases UI resources in `onTrimMemory`, put this code in the activity, not in the `ViewModel`. Then the `ViewModel` does not leak the `Context`[^manage-release].
+
+A leak check must answer one question after the destroy: did ART free the activity? A weak reference can answer it, because it does not keep its referent. A program can register a reference object with a reference queue. Some time after a GC finds that the reachability of the referent changed, ART clears the reference and adds it to the queue[^package-info-63]. This chapter builds a leak watcher on this idea and shows where it breaks. Then it shows how StrictMode, `dumpsys meminfo` and LeakCanary avoid the flaw.
+
+[^memory-overview-gc]: Overview of memory management, "Garbage collection": [https://developer.android.com/topic/performance/memory-overview#gc](https://developer.android.com/topic/performance/memory-overview#gc)
+[^memory-overview]: Overview of memory management: [https://developer.android.com/topic/performance/memory-overview](https://developer.android.com/topic/performance/memory-overview)
+[^package-info-105]: package-info.java, lines 105–108: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105)
+[^package-info-113]: package-info.java, lines 113–116: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#113](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#113)
+[^package-info-122]: package-info.java, lines 122–124: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#122](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#122)
+[^gc-root-40]: gc_root.h, lines 40–56: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc_root.h#40](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc_root.h#40)
+[^lc-what]: LeakCanary, "What is a memory leak?": [https://square.github.io/leakcanary/fundamentals/#what-is-a-memory-leak](https://square.github.io/leakcanary/fundamentals/#what-is-a-memory-leak)
+[^lc-analyzing]: How LeakCanary works, "3. Analyzing the heap": [https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#3-analyzing-the-heap](https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#3-analyzing-the-heap)
+[^manage-app-memory]: Manage your app's memory: [https://developer.android.com/topic/performance/memory/manage-app-memory](https://developer.android.com/topic/performance/memory/manage-app-memory)
+[^lc-why]: LeakCanary, "Why should I use LeakCanary?": [https://square.github.io/leakcanary/fundamentals/#why-should-i-use-leakcanary](https://square.github.io/leakcanary/fundamentals/#why-should-i-use-leakcanary)
+[^memory-overview-restrict]: Overview of memory management, "Restrict app memory": [https://developer.android.com/topic/performance/memory-overview#RestrictingMemory](https://developer.android.com/topic/performance/memory-overview#RestrictingMemory)
+[^heap-2085]: heap.cc, lines 2085–2089: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#2085](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#2085)
+[^heap-2125]: heap.cc, lines 2125–2129: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#2125](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#2125)
+[^heap-1561]: heap.cc, lines 1561–1565: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#1561](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#1561)
+[^memory-overview-switch]: Overview of memory management, "Switch apps": [https://developer.android.com/topic/performance/memory-overview#SwitchingApps](https://developer.android.com/topic/performance/memory-overview#SwitchingApps)
+[^android17-memory-limits]: Android 17 behavior changes: all apps, "App memory limits": [https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits](https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits)
+[^android17-mem-limit-test]: Android 17 behavior changes: all apps, "Test your app's behavior under the memory constraints": [https://developer.android.com/about/versions/17/behavior-changes-all#mem-limit-test](https://developer.android.com/about/versions/17/behavior-changes-all#mem-limit-test)
+[^activitythread-8230]: ActivityThread.java, lines 8230–8231: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8230](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#8230)
+[^heap-4073]: heap.cc, lines 4073–4079: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#4073](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#4073)
+[^activitythread-4501]: ActivityThread.java, lines 4501–4503: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4501](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4501)
+[^activitythread-6645]: ActivityThread.java, lines 6645–6648: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6645](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6645)
+[^activitythread-6667]: ActivityThread.java, lines 6667–6703: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6667](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6667)
+[^activitythread-6720]: ActivityThread.java, lines 6720–6723: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6720](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6720)
+[^lc-categorizing]: How LeakCanary works, "4. Categorizing leaks": [https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#4-categorizing-leaks](https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#4-categorizing-leaks)
+[^activity-948]: Activity.java, line 948: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#948](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#948)
+[^activity-9232]: Activity.java, line 9232: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#9232](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#9232)
+[^phonewindow-229]: PhoneWindow.java, lines 229–230: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#229](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/policy/PhoneWindow.java#229)
+[^view-5397]: View.java, lines 5397–5405: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#5397](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#5397)
+[^view-6016]: View.java, lines 6016–6017: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#6016](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/View.java#6016)
+[^dumpsys-meminfo]: dumpsys, "meminfo": [https://developer.android.com/tools/dumpsys#meminfo](https://developer.android.com/tools/dumpsys#meminfo)
+[^lc-causes]: LeakCanary, "Common causes for memory leaks": [https://square.github.io/leakcanary/fundamentals/#common-causes-for-memory-leaks](https://square.github.io/leakcanary/fundamentals/#common-causes-for-memory-leaks)
+[^heap-dump-find]: Capture a heap dump, "Find memory leaks": [https://developer.android.com/studio/profile/capture-heap-dump#find-memory-leaks](https://developer.android.com/studio/profile/capture-heap-dump#find-memory-leaks)
+[^manage-release]: Manage your app's memory, "Release memory in response to events": [https://developer.android.com/topic/performance/memory/manage-app-memory#release](https://developer.android.com/topic/performance/memory/manage-app-memory#release)
+[^package-info-63]: package-info.java, lines 63–73: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#63](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#63)
