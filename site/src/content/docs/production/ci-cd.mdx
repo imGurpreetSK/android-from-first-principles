@@ -51,3 +51,30 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A CI/CD pipeline builds an app on a build server, signs it and sends it to the users. Each release after the first is an update of an app that is already on the devices of the users. The package manager installs an update only if two facts stay true from one release to the next:
+
+- The update has the same signer. The signing certificate identifies the author of an app and lets the author update the app[^apksigning]. When the system installs an update, it compares the certificates of the new version with the certificates of the installed version. If the certificates match, the system allows the update[^app-signing-considerations].
+- The update does not have a lower `versionCode`. The system uses the `versionCode` to prevent a downgrade: it does not let users install an APK with a lower `versionCode` than the installed version[^versioning-settings].
+
+A developer makes the signing certificate with no help or permission from another party. Android does no CA verification of app certificates, so an app can have a self-signed certificate[^apksigning]. If an app does not use Play App Signing and you lose its signing key, you cannot update the app[^app-signing-play].
+
+A pipeline can break the first fact with no error at build time. The release build of the launch app uses the debug key. If the default debug keystore does not exist on a CI machine, AGP makes a new one[^validatesigningtask-90][^validatesigningtask-126]. Then each new CI machine signs the app with its own debug keystore. Also, most app stores, Google Play included, do not accept an app that a debug certificate signs[^app-signing-debug].
+
+The signer also cannot stay the same for all time. A developer can need a key that is cryptographically stronger, or the key can become compromised[^app-signing-upgrade]. Then the developer must change the key, and the users must still get the updates and keep their data.
+
+This chapter builds an update check that uses one certificate as the identity of the app. It shows where that check breaks when the developer changes the key. Then it shows how the package manager uses the past signers of an APK, and how a pipeline signs, bundles and releases the app.
+
+[^apksigning]: App signing: [https://source.android.com/docs/security/features/apksigning](https://source.android.com/docs/security/features/apksigning)
+[^app-signing-considerations]: Sign your app, "Signing considerations": [https://developer.android.com/studio/publish/app-signing#considerations](https://developer.android.com/studio/publish/app-signing#considerations)
+[^versioning-settings]: Version your app, "Version settings": [https://developer.android.com/studio/publish/versioning#versioningsettings](https://developer.android.com/studio/publish/versioning#versioningsettings)
+[^app-signing-play]: Sign your app, "Play App Signing": [https://developer.android.com/studio/publish/app-signing#app-signing-google-play](https://developer.android.com/studio/publish/app-signing#app-signing-google-play)
+[^validatesigningtask-90]: ValidateSigningTask.kt, lines 90–95: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#90](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#90)
+[^validatesigningtask-126]: ValidateSigningTask.kt, line 126: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#126](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#126)
+[^app-signing-debug]: Sign your app, "Sign your debug build": [https://developer.android.com/studio/publish/app-signing#debug-mode](https://developer.android.com/studio/publish/app-signing#debug-mode)
+[^app-signing-upgrade]: Sign your app, "Upgrade your app signing key": [https://developer.android.com/studio/publish/app-signing#upgrade_key](https://developer.android.com/studio/publish/app-signing#upgrade_key)
