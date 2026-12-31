@@ -224,6 +224,110 @@ flowchart TD
   all --> finish
 ```
 
+## Try it
+
+### 1. Give the wait a busy counter
+
+Give the rebuild a stand-in for an idling resource, as a `CountingIdlingResource` does[^idling-resource-examples]:
+
+1. Add a class `BusyCounter` that keeps a count of active jobs.
+2. In `GreetingScreen.click`, add 1 to the count before the submit of the job. At the end of the job, after the post of "Hello", take 1 away from the count.
+3. Give `NaiveIdleWaiter` the worker and the counter. Make `waitForIdle` loop while the count is not zero or the looper has a due message. In each pass, run the next due message. If no message is due, run the next job of the worker.
+4. In the `setup` region of `NaiveIdleWaiterTest`, make the counter, and give it to the screen and to the waiter.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :testing:test
+```
+
+The breaking test fails, because the flaw is gone. The wait now runs the job, and the job posts "Hello". The assertion expects "Loading", but the label is "Hello". The other tests pass. The Gradle output includes these lines. The line number depends on your change:
+
+```
+NaiveIdleWaiterTest > naiveWaitForIdle_returnsBeforeResult_whenWorkRunsOnBackgroundThread() FAILED
+    org.opentest4j.AssertionFailedError at NaiveIdleWaiterTest.kt:…
+
+7 tests completed, 1 failed
+```
+
+Espresso does the same work with `IdlingResourceRegistry` and the `do`/`while` loop of `loopMainThreadUntilIdle`[^idlingresourceregistry-276][^uicontrollerimpl-389].
+
+### 2. Run an instrumentation in the launch app
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `instrumentedTesting` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installInstrumentedTestingRelease
+```
+
+The flavor has one activity, `LoadingActivity`. It shows the text "Loading", and a background thread sets the text "Loaded" after 10 s. The flavor also has one instrumentation, `WaitInstrumentation`, a plain Java subclass of `android.app.Instrumentation` with no library. Its manifest element names the app itself as the target package. Thus the test package and the target package are one package, and the signature check of AMS passes[^ams-15355].
+
+List the instrumentations on the device. The AndroidJUnitRunner page uses this command to find a target instrumentation[^runner-enable-command]:
+
+```sh
+adb shell pm list instrumentation
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+The output includes this line:
+
+```
+instrumentation:io.github.imgurpreetsk.afp.launchapp.instrumentedTesting/io.github.imgurpreetsk.afp.launchapp.WaitInstrumentation (target=io.github.imgurpreetsk.afp.launchapp.instrumentedTesting)
+```
+
+The line gives the component name of the instrumentation and its target package. `startInstrumentation` reads this `InstrumentationInfo` and the `ApplicationInfo` of the target package[^ams-15328].
+
+`WaitInstrumentation` calls `start()` in `onCreate`. Its `onStart` starts `LoadingActivity`, calls `waitForIdleSync`, and reads the text on the main thread. Then it sends one status report and calls `finish`:
+
+<Snippet file="launch-app/src/instrumentedTesting/java/io/github/imgurpreetsk/afp/launchapp/WaitInstrumentation.java" region="start" />
+
+Clear the log. Then run the instrumentation. `-w` makes the command wait for the end of the run, and `-r` sets the raw mode:
+
+```sh
+adb logcat -c
+adb shell am instrument -w -r io.github.imgurpreetsk.afp.launchapp.instrumentedTesting/io.github.imgurpreetsk.afp.launchapp.WaitInstrumentation
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+INSTRUMENTATION_STATUS: pid=…
+INSTRUMENTATION_STATUS: process=io.github.imgurpreetsk.afp.launchapp.instrumentedTesting
+INSTRUMENTATION_STATUS: textAfterWaitForIdleSync=Loading
+INSTRUMENTATION_STATUS: thread=Instr: io.github.imgurpreetsk.afp.launchapp.WaitInstrumentation
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_CODE: -1
+```
+
+- The keys of the status report come in sorted order[^instrument-146][^instrument-181].
+- `process` is the process of the app. Thus the test code runs inside the app process.
+- `thread` is `Instr: ` and the class name. Thus the test code runs on the thread that `start()` made, not on the main thread[^instrumentation-219].
+- `textAfterWaitForIdleSync` is `Loading`. `waitForIdleSync` returned when the main queue was idle. The background thread still worked, and `waitForIdleSync` did not see it[^instrumentation-473]. This is the flaw of the rebuild, on a device.
+- `INSTRUMENTATION_CODE` is the result code that `WaitInstrumentation` gives to `finish`, `Activity.RESULT_OK`. The results have no keys, so no `INSTRUMENTATION_RESULT` line comes before it[^instrument-202].
+
+### 3. Find the two force stops
+
+Look for the force stops of the run in the log. Then look for a process of the app:
+
+```sh
+adb shell 'logcat -d -s ActivityManager:I | grep "Force stopping"'
+adb shell pidof io.github.imgurpreetsk.afp.launchapp.instrumentedTesting
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… I ActivityManager: Force stopping io.github.imgurpreetsk.afp.launchapp.instrumentedTesting appid=… user=0: start instr
+… I ActivityManager: Force stopping io.github.imgurpreetsk.afp.launchapp.instrumentedTesting appid=… user=0: finished inst
+```
+
+`pidof` prints nothing.
+
+- The first line comes from `startInstrumentation`. AMS force-stops the app before it starts the process of the run[^ams-15456].
+- The second line comes from `finishInstrumentationLocked`, after `finish()`[^ams-15775]. The format of both lines comes from the force stop of AMS[^ams-5010].
+- `pidof` finds no process, because the process of the run exited after `finish()`[^instrumentation-289]. The next `am instrument` run starts a new process again.
+
 [^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
 [^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
 [^stability]: Big test stability: [https://developer.android.com/training/testing/instrumented-tests/stability](https://developer.android.com/training/testing/instrumented-tests/stability)
@@ -330,3 +434,4 @@ flowchart TD
 [^mockablejargenerator-152]: MockableJarGenerator.java, lines 152–175: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#152](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#152)
 [^mockablejargenerator-180]: MockableJarGenerator.java, lines 180–235: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#180](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#180)
 [^mockablejargenerator-237]: MockableJarGenerator.java, lines 237–270: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#237](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/builder/src/main/java/com/android/builder/testing/MockableJarGenerator.java#237)
+[^runner-enable-command]: AndroidJUnitRunner, "Enable from command line": [https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#enable-command](https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner#enable-command)
