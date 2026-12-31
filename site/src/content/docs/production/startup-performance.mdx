@@ -198,7 +198,7 @@ Since Android 14, ART writes a runtime app image when startup completes, if the 
 
 ### R8 changes the code that ART loads
 
-R8 optimizes the release build. Google lists faster startup as one result[^enable-opt]. R8 removes the code that the entry points of the app do not reach (tree shaking), inlines methods, merges classes and shortens names[^enable-opt-overview]. Since AGP 9.3, `optimization { enable = true }` in the release build turns on R8[^enable-opt-dsl]. This chapter cites the R8 code at the tag 9.5.28[^r8-version-18].
+If you turn on R8, it optimizes the release build. Google tells you to turn on optimization for the release build, and Google lists faster startup as one result[^enable-opt]. R8 removes the code that the entry points of the app do not reach (tree shaking), inlines methods, merges classes and shortens names[^enable-opt-overview]. Since AGP 9.3, `optimization { enable = true }` in the release build turns on R8[^enable-opt-dsl]. This chapter cites the R8 code at the tag 9.5.28[^r8-version-18].
 
 The `Enqueuer` of R8 starts from a set of roots and finds the code that the roots can reach[^enqueuer-197][^enqueuer-3909]. R8 cannot see code that the app reaches only through reflection or JNI, so R8 can remove or rename that code. Keep rules tell R8 to keep such code[^keep-rules-common].
 
