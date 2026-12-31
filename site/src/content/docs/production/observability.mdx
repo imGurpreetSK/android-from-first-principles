@@ -231,6 +231,156 @@ flowchart LR
   tr -->|getHistoricalProcessExitReasons| next["Next process of the app"]
 ```
 
+## Try it
+
+### 1. Keep the record outside the process
+
+Give the rebuild the fix of the platform. Add a class `SystemServer` with its own store of exit records. Give `FakeProcess` a `SystemServer`, and give all processes of a test the same `SystemServer`. Then change the rebuild:
+
+1. Make `kill()` report the kill to `SystemServer`. `SystemServer` writes the record first, and then ends the process. `ProcessRecord.killLocked` also calls `noteAppKill` before `killProcessQuiet`.
+2. In the handler of `NaiveCrashReporter`, also report the crash to `SystemServer`. `KillApplicationHandler` also reports the crash with `handleApplicationCrash`.
+3. Make `lastExit()` read the store of `SystemServer`.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :observability:test
+```
+
+The breaking test fails, because the record of the kill is now outside the process. The other tests pass. The Gradle output includes these lines. The line number depends on your change:
+
+```
+NaiveCrashReporterTest > naiveReporter_recordsNoExit_whenProcessIsKilled() FAILED
+    org.opentest4j.AssertionFailedError at NaiveCrashReporterTest.kt:…
+
+5 tests completed, 1 failed
+```
+
+### 2. Crash the app and read three records
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the observability flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installObservabilityRelease
+```
+
+`ObservabilityActivity` shows one `TextView`. In `onCreate`, it calls `setProcessStateSummary` with the text `pid <its PID>`. Then the `TextView` shows the newest record that `getHistoricalProcessExitReasons` returns. A tap on the `TextView` throws an `IllegalStateException` on the main thread. Start the activity:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.observability/io.github.imgurpreetsk.afp.launchapp.ObservabilityActivity
+```
+
+Tap the `TextView` one time. The app crashes. Read the crash buffer of the log:
+
+```sh
+adb logcat -b crash -d
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+--------- beginning of crash
+… E AndroidRuntime: FATAL EXCEPTION: main
+… E AndroidRuntime: Process: io.github.imgurpreetsk.afp.launchapp.observability, PID: …
+… E AndroidRuntime: java.lang.IllegalStateException: crash from the observability chapter
+… E AndroidRuntime: 	at io.github.imgurpreetsk.afp.launchapp.ObservabilityActivity.onClick(ObservabilityActivity.java:…)
+…
+```
+
+`-b crash` shows the crash buffer[^logcat-buffers]. The pre-handler `LoggingHandler` wrote these lines with the tag `AndroidRuntime`[^runtimeinit-59][^runtimeinit-79]. The crash page shows a crash in the same form[^crash-stack].
+
+Read the DropBox entry that `system_server` wrote for the crash:
+
+```sh
+adb shell dumpsys dropbox --print data_app_crash
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+…
+========================================
+… data_app_crash (text, … bytes)
+…
+Process: io.github.imgurpreetsk.afp.launchapp.observability
+PID: …
+UID: …
+…
+Package: io.github.imgurpreetsk.afp.launchapp.observability v…
+Foreground: Yes
+Process-Runtime: …
+Timestamp: …
+Build: …
+…
+Crash-Handler: com.android.internal.os.RuntimeInit$KillApplicationHandler
+…
+java.lang.IllegalStateException: crash from the observability chapter
+	at io.github.imgurpreetsk.afp.launchapp.ObservabilityActivity.onClick(ObservabilityActivity.java:…)
+…
+```
+
+With `--print`, `dumpsys dropbox` prints the full text of each entry. The argument `data_app_crash` selects the entries with this tag[^dropbox-763][^dropbox-886]. The app has no crash reporter, so `Crash-Handler` names `KillApplicationHandler`[^errorreport-357][^ams-10633].
+
+Start the activity again:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.observability/io.github.imgurpreetsk.afp.launchapp.ObservabilityActivity
+```
+
+The `TextView` shows the record of the crash:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+reason=4
+status=0
+description=crash
+summary=pid …
+trace=null
+```
+
+Reason 4 is `REASON_CRASH`[^aei-102]. The summary is the text that the dead process set. Thus the record outlives the process, and it carries data from the dead process. Print the records of the app:
+
+```sh
+adb shell dumpsys activity exit-info io.github.imgurpreetsk.afp.launchapp.observability
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: …
+  package: io.github.imgurpreetsk.afp.launchapp.observability
+    Historical Process Exit for uid=…
+        ApplicationExitInfo #0:
+          timestamp=… pid=… realUid=… packageUid=… definingUid=… user=0
+          process=io.github.imgurpreetsk.afp.launchapp.observability reason=4 (APP CRASH(EXCEPTION)) subreason=0 (UNKNOWN) status=0
+          importance=… pss=… rss=… state=… bytes trace=null
+          description=crash
+          anrInfo=null
+…
+```
+
+The output shows the same record: `reason=4 (APP CRASH(EXCEPTION))`, the description `crash` and the state summary as `state=… bytes`[^aei-1477][^aei-1551].
+
+### 3. Get an ANR and read its trace
+
+Long-press the `TextView`. The long-click handler sleeps for 60 s on the main thread. Then tap the `TextView` one time. When the ANR dialog shows, tap **Close app** before the 60 s end. Then start the activity again with the same `am start` command. If the sleep ends first, the tap in the queue runs the click handler, the app crashes, and the newest record has reason 4. In that case, do the prompt again.
+
+The `TextView` shows the record of the ANR:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+reason=6
+status=0
+description=user request after error: …
+summary=pid …
+trace=…
+```
+
+Reason 6 is `REASON_ANR`[^aei-102]. The close button killed the process with the description `user request after error`, and `killLocked` added the ANR annotation after it[^apperrors-479][^processrecord-1380]. The last line is the first line of the trace. Before the kill, `system_server` copied the first section of the ANR trace file into the record[^perrstate-660][^tracker-1163]. Thus the next process reads the stack dump of the ANR with no root access.
+
 [^crash]: Crashes: [https://developer.android.com/topic/performance/issues/crash](https://developer.android.com/topic/performance/issues/crash)
 [^vitals]: Android vitals: [https://developer.android.com/google/play/vitals](https://developer.android.com/google/play/vitals)
 [^vitals-thresholds]: Android vitals, "What are the bad behavior thresholds?": [https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds](https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds)
@@ -351,3 +501,10 @@ flowchart LR
 [^vitals-anr]: ANRs in Android vitals, "Android vitals metrics and thresholds": [https://developer.android.com/google/play/vitals/anr#android-vitals](https://developer.android.com/google/play/vitals/anr#android-vitals)
 [^thread-3330]: Thread.java, lines 3330–3342: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/Thread.java#3330](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/Thread.java#3330)
 [^memlim-512]: MemoryLimiter.java, lines 512–520: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.java#512](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/MemoryLimiter.java#512)
+[^logcat-buffers]: Logcat, "View alternative log buffers": [https://developer.android.com/tools/logcat#alternativeBuffers](https://developer.android.com/tools/logcat#alternativeBuffers)
+[^crash-stack]: Crashes, "How to read a stack trace": [https://developer.android.com/topic/performance/issues/crash#reading-stack-traces](https://developer.android.com/topic/performance/issues/crash#reading-stack-traces)
+[^dropbox-763]: DropBoxManagerService.java, lines 763–764: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/DropBoxManagerService.java#763](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/DropBoxManagerService.java#763)
+[^dropbox-886]: DropBoxManagerService.java, lines 886–895: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/DropBoxManagerService.java#886](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/DropBoxManagerService.java#886)
+[^aei-102]: ApplicationExitInfo.java, lines 102–115: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#102](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#102)
+[^aei-1477]: ApplicationExitInfo.java, lines 1477–1515: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1477](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1477)
+[^aei-1551]: ApplicationExitInfo.java, lines 1551–1564: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1551](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1551)
