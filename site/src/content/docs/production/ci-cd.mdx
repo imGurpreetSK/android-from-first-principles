@@ -238,6 +238,142 @@ flowchart TD
   ver -- "yes" --> ok
 ```
 
+## Try it
+
+### 1. Fix the rebuild
+
+Change `NaiveUpdateCheck` so that it also allows an update if the installed signer is one of the `pastSigners` of the update and has the `INSTALLED_DATA` flag. Keep the `versionCode` check for both cases. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :ci-cd:test
+```
+
+The breaking test fails, because the flaw is gone. The other four tests pass, so the check still allows the same signer, and still refuses a lower `versionCode`, an unrelated key and an old signer without the `INSTALLED_DATA` flag. The Gradle output includes these lines:
+
+```
+NaiveUpdateCheckTest > naiveUpdateCheck_rejectsUpdate_afterKeyRotation() FAILED
+    org.opentest4j.AssertionFailedError at NaiveUpdateCheckTest.kt:34
+
+5 tests completed, 1 failed
+```
+
+### 2. Install an update that another key signs
+
+Start an emulator with the system image of the checked stamp. From the repo root, build the release APK of the `ciCd` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:assembleCiCdRelease
+```
+
+The `ciCd` flavor has its own application ID, so the key changes of these prompts do not touch the `launchPath` app of Section 1. The prompts sign copies of its release APK with other keys. `apksigner sign` removes each signature that the APK already has, and then signs the APK[^help-sign-3]. The prompts use `apksigner` from the build tools 37.0.0.
+
+Set the paths, go to a new temporary directory, and make two keystores, `a.jks` and `b.jks`:
+
+```sh
+APK=$PWD/samples/launch-app/build/outputs/apk/ciCd/release/launch-app-ciCd-release.apk
+APKSIGNER=$ANDROID_HOME/build-tools/37.0.0/apksigner
+cd "$(mktemp -d)"
+keytool -genkeypair -keystore a.jks -alias a -keyalg RSA -keysize 2048 -validity 10000 -storepass afp-ci-cd -dname CN=a
+keytool -genkeypair -keystore b.jks -alias b -keyalg RSA -keysize 2048 -validity 10000 -storepass afp-ci-cd -dname CN=b
+```
+
+Sign a copy with key A. If the `ciCd` app is on the emulator, run `adb uninstall io.github.imgurpreetsk.afp.launchapp.ciCd` first. Then install the copy:
+
+```sh
+$APKSIGNER sign --ks a.jks --ks-pass pass:afp-ci-cd --out a.apk $APK
+adb install a.apk
+```
+
+The last line of the output is:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Success
+```
+
+Read the stored install facts of the app:
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.ciCd | grep -E 'versionCode=|apkSigningVersion=|signatures='
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+    versionCode=… minSdk=29 targetSdk=37
+    apkSigningVersion=…
+    signatures=PackageSignatures{… version:…, signatures:[…], past signatures:[]}
+```
+
+`dumpsys` prints the stored `versionCode`, `minSdk` and `targetSdk`, the signature scheme version and the stored signatures[^settings-5362][^settings-5397][^settings-5629]. The `signatures=` value shows the scheme version, a hash of each current signer, and each past signer with its flags in hex[^packagesignatures-325]. The list of past signatures is empty, so the package manager stores one signer and no lineage.
+
+Sign a second copy with key B, and install it as an update:
+
+```sh
+$APKSIGNER sign --ks b.jks --ks-pass pass:afp-ci-cd --out b.apk $APK
+adb install -r b.apk
+```
+
+The last line of the output ends with:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package io.github.imgurpreetsk.afp.launchapp.ciCd signatures do not match newer version; ignoring!]
+```
+
+If a session install succeeds, `pm` prints `Success`. If it fails, `pm` prints `Failure [`, the status message and `]`[^pmshell-4482]. The session makes the status message from the error code and the message of the failure[^session-6786]. Here the message comes from `verifySignatures`[^pmsu-527]. The rebuild copies this rule.
+
+### 3. Rotate the key
+
+In the same directory, write a lineage from key A to key B. Sign a third copy with both keys and the lineage, and install it as an update:
+
+```sh
+$APKSIGNER rotate --out lineage --old-signer --ks a.jks --ks-pass pass:afp-ci-cd --new-signer --ks b.jks --ks-pass pass:afp-ci-cd
+$APKSIGNER sign --ks a.jks --ks-pass pass:afp-ci-cd --next-signer --ks b.jks --ks-pass pass:afp-ci-cd --lineage lineage --out ab.apk $APK
+adb install -r ab.apk
+```
+
+The last line of the output is:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Success
+```
+
+Read the stored signatures again:
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.ciCd | grep 'signatures='
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+    signatures=PackageSignatures{… version:…, signatures:[…], past signatures:[… flags: 17, … flags: 17]}
+```
+
+Then install the copy that only key A signs:
+
+```sh
+adb install -r a.apk
+```
+
+The last line of the output ends with:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package io.github.imgurpreetsk.afp.launchapp.ciCd signatures do not match newer version; ignoring!]
+```
+
+- The rotated update installs. Through its lineage, the update gives `INSTALLED_DATA` to key A[^pmsu-488][^signingdetails-933]. This is the fix for the flaw of the rebuild.
+- The past signatures are key A and then key B. Each has the flags `17` in hex: the apksig default `0x17`, with `INSTALLED_DATA`, `SHARED_USER_ID`, `PERMISSION` and `AUTH`, and with no `ROLLBACK`[^packagesignatures-325][^lineage-764].
+- The copy that only key A signs does not install, because the lineage of the installed app does not give `ROLLBACK` to key A[^pmsu-488].
+- Android 17 reads the rotated signer from the v3.1 block, where `apksigner` puts it by default[^v3verifier-146][^help-sign-66].
+
 [^apksigning]: App signing: [https://source.android.com/docs/security/features/apksigning](https://source.android.com/docs/security/features/apksigning)
 [^app-signing-considerations]: Sign your app, "Signing considerations": [https://developer.android.com/studio/publish/app-signing#considerations](https://developer.android.com/studio/publish/app-signing#considerations)
 [^versioning-settings]: Version your app, "Version settings": [https://developer.android.com/studio/publish/versioning#versioningsettings](https://developer.android.com/studio/publish/versioning#versioningsettings)
@@ -331,3 +467,10 @@ flowchart TD
 [^edits-tracks-status]: REST Resource: edits.tracks, "Status": [https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks#status](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks#status)
 [^apksigning-v3-2]: APK signature scheme v3.2: [https://source.android.com/docs/security/features/apksigning/v3-2](https://source.android.com/docs/security/features/apksigning/v3-2)
 [^apksigning-v3-2-block]: APK signature scheme v3.2, "APK signature scheme v3.2 block": [https://source.android.com/docs/security/features/apksigning/v3-2#apk-scheme-block](https://source.android.com/docs/security/features/apksigning/v3-2#apk-scheme-block)
+[^help-sign-3]: help_sign.txt, lines 3–4: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#3](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#3)
+[^settings-5362]: Settings.java, lines 5362–5367: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5362](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5362)
+[^settings-5397]: Settings.java, lines 5397–5399: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5397](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5397)
+[^settings-5629]: Settings.java, line 5629: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5629](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5629)
+[^packagesignatures-325]: PackageSignatures.java, lines 325–352: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageSignatures.java#325](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageSignatures.java#325)
+[^pmshell-4482]: PackageManagerShellCommand.java, lines 4482–4498: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java#4482](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java#4482)
+[^session-6786]: PackageInstallerSession.java, lines 6786–6792: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#6786](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#6786)
