@@ -309,7 +309,7 @@ Run the same query on the second trace:
 "bindApplication",…
 ```
 
-Both traces have `bindApplication`, a slice of the `am` category[^activitythread-2754]. Each process that starts during the trace writes it, so its count can be more than 1. Only `with-app.pftrace` has the `afp.*` slices. The app tag is on only in a process whose command line matches a `debug.atrace.app_N` pattern. The app is a release build, and on Android 17 no other condition controls the app tag[^trace-dev-inc-99][^trace-dev-inc-141]. The app process starts during the trace. Its app tag is on after the call to `Trace.setAppTracingAllowed` in `handleBindApplication`[^activitythread-8135][^android-os-trace-108].
+Both traces have `bindApplication`, a slice of the `am` category[^activitythread-2754]. Each process that starts during the trace writes it, so its count can be more than 1. Only `with-app.pftrace` has the `afp.*` slices. The app tag is on only in a process whose command line matches a `debug.atrace.app_N` pattern. The app is a release build. On Android 17, libcutils does not check if the app is debuggable or profileable[^trace-dev-inc-99][^trace-dev-inc-141]. The app process starts during the trace. Its app tag is on after the call to `Trace.setAppTracingAllowed` in `handleBindApplication`[^activitythread-8135][^android-os-trace-108].
 
 Read the sync sections of the app, with their threads:
 
