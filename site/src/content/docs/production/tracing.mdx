@@ -317,7 +317,7 @@ Read the sync sections of the app, with their threads:
 ./trace_processor query with-app.pftrace "SELECT t.name AS thread, s.name, s.depth, s.dur FROM slice s JOIN thread_track tt ON s.track_id = tt.id JOIN thread t USING (utid) WHERE s.name GLOB 'afp*' ORDER BY s.ts"
 ```
 
-{/* Edit step: capture this output on the emulator of the checked stamp. */}
+{/* Edit step: capture this output on the emulator of the checked stamp. Replace the … of the main thread name and of the depth of afp.main with the captured values. If one of them changes between runs, keep it as … and add it, with the reason, to the sentence after the block of the async section and the counter. */}
 
 ```
 "thread","name","depth","dur"
@@ -347,7 +347,7 @@ Read the async section and the counter:
 
 `afp.load` begins on the main thread and ends on the worker. The systrace parser puts it on a process track, not on a thread track[^systrace-parser-188]. Thus the query of the sync sections does not show it. The counter `afp.items` is on a process counter track[^ds-atrace-sql]. The main thread wrote the first value, and the worker wrote the second value. Both values are on one track[^gs-atrace-counters].
 
-In the blocks, the name of the main thread, the depth of `afp.main` and the values that change between runs (`ts`, `dur` and the count of `bindApplication`) show as `…`.
+In the blocks, the values that change between runs (`ts`, `dur` and the count of `bindApplication`) show as `…`.
 
 ### 3. Watch atrace set the app list
 
