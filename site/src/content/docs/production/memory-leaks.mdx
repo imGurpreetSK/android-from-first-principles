@@ -90,7 +90,7 @@ By default, a configuration change destroys an activity and creates a new one. T
 - Unless the relaunch preserves the window, `ActivityThread` removes the window of the activity. It sets `Activity.mDecor` to null[^activitythread-6667].
 - `ActivityThread` schedules the final cleanup of the `ContextImpl` of the activity[^activitythread-6720].
 
-If the old activity stays on the heap after a GC, a path of strong references from a GC root still reaches it. The path can start in app code. The path can also start in code that the app does not control. LeakCanary calls this type of leak a library leak[^lc-categorizing].
+If the old activity stays on the heap after a GC, a path of strong references from a GC root still reaches it. The path can go through app code. The path can also go through code that the app does not control. If a known bug in that code causes the leak, LeakCanary calls the leak a library leak[^lc-categorizing].
 
 A leaked activity keeps more than itself:
 
