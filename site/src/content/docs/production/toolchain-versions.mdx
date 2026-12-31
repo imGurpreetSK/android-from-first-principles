@@ -75,3 +75,36 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+An Android build has many version numbers. Each number controls a different part of the toolchain:
+
+- Gradle runs the build. The Gradle wrapper, `gradlew`, runs the Gradle version that the project declares, and downloads that version if necessary[^wrapper-doc].
+- The Android Gradle plugin (AGP) adds to Gradle the features that build an Android app[^about-agp].
+- The Kotlin Gradle plugin (KGP) builds the Kotlin code. KGP and Kotlin share one version number[^kgp-apply].
+- AGP bundles the D8 and R8 compilers[^kotlin-support]. The [APK chapter](/launch-path/apk/) shows what D8 writes.
+- A JDK runs Gradle[^jdks-gradle].
+- The app module sets three API levels: `compileSdk`, `minSdk` and `targetSdk`.
+
+Many pairs of these versions have rules. For example, AGP 9.5 needs Gradle 9.6.0 or higher[^about-agp-gradle]. Some of these rules are checks in the build. They run on your computer, before the app gets to a device.
+
+The three API levels control three different things. An error text of AGP gives the difference in one sentence: `compileSdk` allows newer APIs, `targetSdk` opts the app in to new runtime behavior, and `minSdk` decides which devices can install the app[^checkaar-502].
+
+`targetSdk` acts at run time, on the device. It tells the system the version against which the developer tested the app. If the device runs a higher API level, the system can turn on compatibility behaviors, so that the app works as before[^uses-sdk]. The compatibility framework keeps these behavior changes as separate changes, and lets developers turn each change on or off[^test-debug]. A change that is on only for apps that target a given API level or higher is a change "gated by targetSDKVersion"[^test-debug-identify-dev].
+
+Thus the system must answer one question for each app and each change: is change C on for app A on this device? This chapter builds a naive answer and shows where it breaks. Then it shows the real code, and the build-side checks of the other versions.
+
+[^wrapper-doc]: Gradle Wrapper: [https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html](https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html)
+[^about-agp]: About Android Gradle plugin: [https://developer.android.com/build/releases/about-agp](https://developer.android.com/build/releases/about-agp)
+[^kgp-apply]: Configure a Gradle project, "Apply the plugin": [https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
+[^kotlin-support]: AGP, D8, and R8 versions required for Kotlin versions: [https://developer.android.com/build/kotlin-support](https://developer.android.com/build/kotlin-support)
+[^jdks-gradle]: Java versions in Android builds, "How do I choose which JDK runs my Gradle builds?": [https://developer.android.com/build/jdks#jdk-gradle](https://developer.android.com/build/jdks#jdk-gradle)
+[^about-agp-gradle]: About Android Gradle plugin, "Update Gradle": [https://developer.android.com/build/releases/about-agp#updating-gradle](https://developer.android.com/build/releases/about-agp#updating-gradle)
+[^checkaar-502]: CheckAarMetadataTask.kt, lines 502–506: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/CheckAarMetadataTask.kt#502](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/CheckAarMetadataTask.kt#502)
+[^uses-sdk]: `<uses-sdk>`: [https://developer.android.com/guide/topics/manifest/uses-sdk-element](https://developer.android.com/guide/topics/manifest/uses-sdk-element)
+[^test-debug]: Compatibility framework tools: [https://developer.android.com/guide/app-compatibility/test-debug](https://developer.android.com/guide/app-compatibility/test-debug)
+[^test-debug-identify-dev]: Compatibility framework tools, "Identify enabled changes using developer options": [https://developer.android.com/guide/app-compatibility/test-debug#identify-dev-options](https://developer.android.com/guide/app-compatibility/test-debug#identify-dev-options)
