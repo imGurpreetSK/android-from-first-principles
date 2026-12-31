@@ -49,3 +49,19 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+## The problem
+
+An app runs on the devices of its users. When the app fails there, the developer does not see it. This chapter follows two types of failure:
+
+- A crash. An app in Java or Kotlin crashes on an unhandled exception. An app in native code crashes on an unhandled signal, for example `SIGSEGV`. Then Android ends the process of the app. The app does not need to be in the foreground. A component in the background, for example a broadcast receiver, can also crash the app[^crash].
+- An ANR. If the main thread of the app does not respond in time, the system reports an ANR. The [threads-and-anr chapter](/concurrency/threads-and-anr/) shows how the system detects an ANR.
+
+Google Play measures these failures on the devices whose users allow it. Each such device tracks app quality metrics, and Google Play collects them into Android vitals[^vitals]. Two core vitals are the user-perceived crash rate and the user-perceived ANR rate. Each rate has a bad behavior threshold for all devices together and a threshold for each phone model: 1.09% and 8% of the daily active users for crashes, and 0.47% and 8% for ANRs[^vitals-thresholds]. If an app exceeds a bad behavior threshold, Play can reduce the visibility of the app on Google Play[^vitals-visibility].
+
+A rate tells you that the app has a problem. To fix the problem, you need the details of each process death: what ended the process, and what the process did at that time. A crash reporter collects these details from inside the app. This chapter builds a naive crash reporter and shows the deaths that it cannot see. Then the chapter follows the records that the system keeps outside the app process.
+
+[^crash]: Crashes: [https://developer.android.com/topic/performance/issues/crash](https://developer.android.com/topic/performance/issues/crash)
+[^vitals]: Android vitals: [https://developer.android.com/google/play/vitals](https://developer.android.com/google/play/vitals)
+[^vitals-thresholds]: Android vitals, "What are the bad behavior thresholds?": [https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds](https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds)
+[^vitals-visibility]: Android vitals, "How do core vitals affect my title's visibility on Play?": [https://developer.android.com/google/play/vitals#how_do_core_vitals_affect_my_titles_visibility_on_play](https://developer.android.com/google/play/vitals#how_do_core_vitals_affect_my_titles_visibility_on_play)
