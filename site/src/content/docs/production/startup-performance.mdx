@@ -356,7 +356,7 @@ adb shell pm art dump io.github.imgurpreetsk.afp.launchapp.startupPerformance
       [location is …]
 ```
 
-`-r bg-dexopt` takes only the compiler filter and the priority of the reason `bg-dexopt`. The compilation reason stays `cmdline`[^artshellcommand-317]. `--force-merge-profile` asks for a forced merge[^artshellcommand-338][^dexopter-705]. Without a forced merge, profman merges only if the current profile adds at least 100 new methods or 50 new classes[^profile-assistant-93]. This profile is small, so without `--force-merge-profile` the state can stay `verify`.
+`-r bg-dexopt` takes only the compiler filter and the priority of the reason `bg-dexopt`. The compilation reason stays `cmdline`[^artshellcommand-317]. `--force-merge-profile` asks for a forced merge[^artshellcommand-338][^dexopter-705]. Without a forced merge, profman updates the reference profile only if the current profiles add at least 100 new methods or 50 new classes[^profile-assistant-93]. This profile is small, so without `--force-merge-profile` the state can stay `verify`.
 
 This prompt follows an app that Play does not install. Its first launch runs with no AOT code. The Baseline Profile helps only after ProfileInstaller copies it and dexopt runs.
 
