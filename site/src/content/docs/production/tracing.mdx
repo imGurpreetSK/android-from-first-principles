@@ -83,7 +83,7 @@ The parser reads the list in order and makes slices. A slice has a name, a start
 
 <Snippet file="tracing/src/main/kotlin/NaiveTraceParser.kt" region="parser" />
 
-Three tests pass. The sections of one thread nest. The sections of two processes stay apart, because each pid has its own stack. The parser drops an end event that has no open slice.
+Four tests pass. The writer test checks the messages and the times. The sections of one thread nest. The sections of two processes stay apart, because each pid has its own stack. The parser drops an end event that has no open slice.
 
 ## Where it breaks
 
