@@ -162,7 +162,7 @@ Since Android 10, if an app targets Android 10 or higher, ART does not run dex2o
 
 Since Android 14, ART Service runs dexopt by default. In Android 14, the package manager uses ART Service only if the system property `dalvik.vm.useartservice` is true. The default value in the code is false, but the AOSP product config sets the property to true[^dexopthelper-14-930][^runtime-libart-14-179]. If the property is false, the package manager of Android 14 runs dexopt with its own code, not with ART Service[^dexopthelper-14-486].
 
-Since Android 16, Google tells you not to depend on internal ART structures. Google Play system updates bring new ART versions to devices with Android 12 (API level 31) and higher, so ART changes do not follow the platform version of the device[^android-16-art].
+Since Android 16, ART has internal changes that can break code that depends on internal ART structures. Google Play system updates also bring these ART changes to devices with Android 12 (API level 31) and higher, so ART changes do not follow the platform version of the device[^android-16-art].
 
 ### Baseline Profiles help the first launch
 
