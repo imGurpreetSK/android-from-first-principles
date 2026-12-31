@@ -106,7 +106,7 @@ The cause is the message format. A message has the process ID but no thread ID, 
 
 ### The app tag controls each call
 
-Each method of the public API of `android.os.Trace` uses one trace tag, `TRACE_TAG_APP`[^trace-java-495]. The tag is bit 12 of a bitmask[^trace-java-80]. `beginSection` first checks if the app tag is on. If the tag is off, the method writes nothing. If the tag is on and the name has more than 127 code units, the method throws `IllegalArgumentException`[^trace-java-511]. Thus a long name throws only while a trace records the app.
+Each method of the public API of `android.os.Trace` uses one trace tag, `TRACE_TAG_APP`[^trace-java-495]. The tag is bit 12 of a bitmask[^trace-java-80]. `beginSection` first checks if the app tag is on. If the tag is off, the method writes nothing. If the tag is on and the name has more than 127 code units, the method throws `IllegalArgumentException`[^trace-java-499][^trace-java-511]. Thus a long name throws only while a trace records the app.
 
 The native method changes each `\n` and each `|` in the name to a space[^android-os-trace-32]. Then it gives the call to `tracing_perfetto`[^android-os-trace-69]. For the launch app, `tracing_perfetto` gives the call to `atrace_begin` of libcutils. The Go deeper box "The Perfetto SDK backend" tells why. `atrace_begin` writes only if the enabled tags of the process include the tag of the call[^trace-h-179]. While no trace records the app, `beginSection` stops at its first check of the tag, so the native method does not run[^trace-java-511].
 
