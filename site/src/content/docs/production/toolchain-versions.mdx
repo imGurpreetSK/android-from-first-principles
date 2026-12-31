@@ -71,6 +71,7 @@ sources:
   - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/lint/libs/lint-checks/src/main/java/com/android/tools/lint/checks/ApiDetector.kt
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/Build.java
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/Build.java
 rebuild: true
 device: true
 drafted: ai
@@ -143,7 +144,7 @@ Since Android 15, `CompatChange` has this clamp[^compatchange-15-251]. `android-
 
 `SDK_INT` is the major SDK version of the device, from the property `ro.build.version.sdk`[^build-443]. `SDK_INT_FULL` adds the minor version. The Javadoc of `SDK_INT_FULL` says that minor releases have no changes gated by `targetSdkVersion`[^build-446]. Thus the major version is enough for the clamp.
 
-Since Android 16, and in some later tags of Android 15 from `android-15.0.0_r20`, `Build.VERSION.SDK_INT_FULL` gives the major and the minor SDK version[^build-16-433]. Android 16 is API level 36[^test-debug-learn-more]. Before you read `SDK_INT_FULL`, make sure that `SDK_INT` is 36 or higher.
+Since Android 16, `Build.VERSION.SDK_INT_FULL` gives the major and the minor SDK version[^build-16-433]. Some later tags of Android 15, from `android-15.0.0_r20`, also have the field[^build-15-433]. Android 16 is API level 36[^test-debug-learn-more]. Before you read `SDK_INT_FULL`, make sure that `SDK_INT` is 36 or higher.
 
 `adb shell dumpsys platform_compat` lists each change of the table[^test-debug-identify-adb]. `PlatformCompat.dump` prints each change with `CompatChange.toString()`[^platformcompat-504][^compatconfig-725]. Each line has the ID. If the change has a name, the line also has the name. If targetSdk gates the change, the line also has `enableSinceTargetSdk`. If a package has an override, the line also has `packageOverrides` and `rawOverrides`[^compatchange-363]. The page of the tools shows `enableAfterTargetSdk=` in this output[^test-debug-identify-adb]. At `android-11.0.0_r1`, `CompatChange.toString()` writes `enableAfterTargetSdk=`[^compatchange-11-164]. At `android-17.0.0_r1`, it writes `enableSinceTargetSdk=`[^compatchange-363]. Prompt 2 of "Try it" reads one line.
 
@@ -475,6 +476,7 @@ With no override, the targetSdk decides again.
 [^build-443]: Build.java, lines 431–444: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#431](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#431)
 [^build-446]: Build.java, lines 446–465: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#446](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#446)
 [^build-16-433]: Build.java at android-16.0.0_r1, lines 433–435: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/Build.java#433](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/Build.java#433)
+[^build-15-433]: Build.java at android-15.0.0_r20, lines 433–440: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/Build.java#433](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/Build.java#433)
 [^test-debug-learn-more]: Compatibility framework tools, "Learn more about specific changes": [https://developer.android.com/guide/app-compatibility/test-debug#learn-more](https://developer.android.com/guide/app-compatibility/test-debug#learn-more)
 [^platformcompat-504]: PlatformCompat.java, lines 504–513: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/PlatformCompat.java#504](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/PlatformCompat.java#504)
 [^compatconfig-725]: CompatConfig.java, lines 725–733: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#725](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#725)
