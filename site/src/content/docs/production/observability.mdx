@@ -45,6 +45,9 @@ sources:
   - https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs
   - https://developer.android.com/tools/logcat
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/core/java/android/app/ApplicationErrorReport.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/services/core/java/com/android/server/am/AppExitInfoTracker.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r6/services/core/java/com/android/server/am/AppExitInfoTracker.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r5/services/core/java/com/android/server/am/AppExitInfoTracker.java
 rebuild: true
 device: true
 drafted: ai
@@ -154,7 +157,7 @@ This is the fix for the flaw of the rebuild. `AppExitInfoTracker` in `system_ser
 
 When the death arrives, the tracker finds the record of the PID, or adds a new record. Then it applies the report of lmkd or the status from zygote. A report of lmkd gives `REASON_LOW_MEMORY`. If the process exited by itself, the status gives `REASON_EXIT_SELF` with the exit code. If a signal ended the process and the reason is still unknown, the reason is `REASON_SIGNALED` with the signal number[^tracker-402][^tracker-511].
 
-A later kill decision does not change a record with `REASON_ANR`, `REASON_CRASH` or `REASON_CRASH_NATIVE`. The tracker adds a new record for that decision[^tracker-441][^tracker-457].
+A later kill decision does not change a record with `REASON_ANR`, `REASON_CRASH` or `REASON_CRASH_NATIVE`. The tracker adds a new record for that decision[^tracker-441][^tracker-457]. Since Android 16, the tracker has this rule[^tracker-16-419]. Some Android 15 tags also have it, from the tag `android-15.0.0_r6`[^tracker-15r6-419]. Before, the later kill decision replaced the reason, the subreason, the status and the description of the record[^tracker-15-417].
 
 Each package has a list of records with a maximum size. If a new record makes the list too long, the tracker removes the oldest record and its trace file[^tracker-1474]. After the tracker adds a record, it writes all records to the file `procexitinfo` within 30 minutes[^tracker-139][^tracker-502][^tracker-834][^tracker-119]. When the system is ready, the tracker loads the records from this file[^tracker-287].
 
@@ -524,3 +527,6 @@ Reason 6 is `REASON_ANR`[^aei-102]. The close button killed the process with the
 [^apperrors-496]: AppErrors.java, lines 496–511: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppErrors.java#496](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppErrors.java#496)
 [^processrecord-1375]: ProcessRecord.java, lines 1375–1413: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java#1375](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java#1375)
 [^errorreport-14-378]: ApplicationErrorReport.java at android-14.0.0_r1, lines 378–384: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/core/java/android/app/ApplicationErrorReport.java#378](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/core/java/android/app/ApplicationErrorReport.java#378)
+[^tracker-16-419]: AppExitInfoTracker.java at android-16.0.0_r1, lines 419–450: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/services/core/java/com/android/server/am/AppExitInfoTracker.java#419](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/services/core/java/com/android/server/am/AppExitInfoTracker.java#419)
+[^tracker-15r6-419]: AppExitInfoTracker.java at android-15.0.0_r6, lines 419–450: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r6/services/core/java/com/android/server/am/AppExitInfoTracker.java#419](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r6/services/core/java/com/android/server/am/AppExitInfoTracker.java#419)
+[^tracker-15-417]: AppExitInfoTracker.java at android-15.0.0_r5, lines 417–432: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r5/services/core/java/com/android/server/am/AppExitInfoTracker.java#417](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r5/services/core/java/com/android/server/am/AppExitInfoTracker.java#417)
