@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.widget.TextView;
 
-// WaitInstrumentation of the testing chapter starts this Activity. A background thread changes the text, so waitForIdleSync does not see the change.
+// WaitInstrumentation of the testing chapter starts this Activity. A background thread waits 10 s and then posts the new text to the main thread, so waitForIdleSync returns before the change.
 public class LoadingActivity extends Activity {
 
     private TextView text;
