@@ -105,7 +105,7 @@ These mistakes cause leaks:
 
 If the app releases UI resources in `onTrimMemory`, put this code in the activity, not in the `ViewModel`. Then the `ViewModel` does not leak the `Context`[^manage-release].
 
-A leak check must answer one question after the destroy: did ART free the activity? A weak reference can answer it, because it does not keep its referent. A program can register a reference object with a reference queue. Some time after a GC finds that the reachability of the referent changed, ART clears the reference and adds it to the queue[^package-info-63]. This chapter builds a leak watcher on this idea and shows where it breaks. Then it shows how StrictMode, `dumpsys meminfo` and LeakCanary avoid the flaw.
+A leak check must answer one question after the destroy: did ART free the activity? A weak reference can answer it, because it does not keep its referent. A program can register a reference object with a reference queue. Some time after a GC finds that the reachability of the referent changed, ART clears the reference and adds it to the queue[^package-info-63]. In ART, a daemon thread, the `ReferenceQueueDaemon`, adds each cleared reference to its own queue after the GC[^daemons-245]. This chapter builds a leak watcher on a weak reference and its queue and shows where it breaks. Then it shows how StrictMode, `dumpsys meminfo` and LeakCanary avoid the flaw.
 
 ## Build it naive
 
