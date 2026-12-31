@@ -327,7 +327,7 @@ adb shell pm art dump io.github.imgurpreetsk.afp.launchapp.startupPerformance
       [location is …]
 ```
 
-The APK holds `assets/dexopt/baseline.prof`, but this entry is not an external profile. ART Service makes a reference profile only from an external profile: the prebuilt profile, the profile of a dm file or, on Android 15 and higher, the entry `assets/art-profile/baseline.prof`[^primarydexutils-361][^utils-523][^artd-464]. To check the APK, run `unzip -l` on it. It has no `assets/art-profile/` entry, and the install has no dm file. Thus `Dexopter` has no profile and uses `verify`[^dexopter-169].
+The APK holds `assets/dexopt/baseline.prof`, but this entry is not an external profile. ART Service makes a reference profile from an external profile or from a merge of the current profiles[^dexopter-169]. The external profiles of an APK are the prebuilt profile, the profile of a dm file and, on Android 15 and higher, the entry `assets/art-profile/baseline.prof`[^primarydexutils-361][^utils-523][^artd-464]. The app has not run yet. To check the APK, run `unzip -l` on it. It has no `assets/art-profile/` entry, and the install has no dm file. Thus `Dexopter` has no profile and uses `verify`[^dexopter-169].
 
 Start the app, and wait 10 seconds:
 
