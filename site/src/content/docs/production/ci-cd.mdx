@@ -165,7 +165,7 @@ The v3 family has three blocks: v3 (`0xf05368c0`), v3.1 (`0x1b93ad61`) and v3.2 
 
 By default, `apksigner sign` puts the rotated signer in the v3.1 block, which only Android 13 (API level 33) and higher read[^help-sign-66]. Devices on Android 13 or higher use the rotated signer in the v3.1 block. Older devices use the original signer in the v3 block[^apksigning-v3-1].
 
-Since Android 13, the platform reads the v3.1 block: the verifier looks for the v3.1 block first, and then for the v3 block[^v3verifier-13-140]. Thus a key rotation that `apksigner` puts in the v3.1 block applies only on Android 13 and higher.
+Since Android 13, the platform reads the v3.1 block: the verifier looks for the v3.1 block first, and then for the v3 block[^v3verifier-13-140].
 
 <GoDeeper title="v3.2: hybrid signatures in Android 17">
 
