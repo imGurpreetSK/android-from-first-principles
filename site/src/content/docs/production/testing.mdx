@@ -215,7 +215,7 @@ An instrumented test runs inside the app that it tests. `am instrument` asks AMS
 flowchart TD
   am["am instrument -w -r"] --> ams["AMS: check the signatures, force-stop the app, start a new process"]
   ams --> bind["handleBindApplication: test APK and app APK in one class loader"]
-  bind --> create["Instrumentation.onCreate calls start()"]
+  bind --> create["onCreate of the instrumentation calls start()"]
   create --> instr["Thread Instr: class name runs onStart()"]
   instr --> wait{"Wait until idle"}
   wait -->|waitForIdleSync| mainq["Main queue only"]
