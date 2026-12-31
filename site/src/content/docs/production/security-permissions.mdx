@@ -178,7 +178,7 @@ Some APIs take a package name from the caller, as the `Request` of the rebuild d
 
 `INTERNET` has the protection level `normal`[^manifest-internet]. If a permission has no protection level, it is normal, and the system always grants it to an app that requests it[^permissions-md-requesting]. `AppIdPermissionPolicy` gives a requested normal permission the flag `INSTALL_GRANTED`[^policy-1083].
 
-The system grants a signature permission only to an app with the signing certificate of the app that defines the permission[^permissions-md-signature]. The policy grants it if the signer check passes, or if a protection flag of the permission matches the app, for example `installer`[^policy-1135]. The signer check compares the signing details of the app with the signing details of the package that defines the permission and of the platform package[^policy-1440]. A later chapter, CI/CD, covers signing.
+The system grants a signature permission to an app with the signing certificate of the app that defines the permission[^permissions-md-signature]. The policy also grants it if a protection flag of the permission matches the app, for example `installer`[^policy-1135]. The signer check compares the signing details of the app with the signing details of the package that defines the permission and of the platform package[^policy-1440]. A later chapter, CI/CD, covers signing.
 
 A non-system app cannot take a permission from another package. If a different package already defines the permission, the policy ignores the definition of the non-system app[^policy-506].
 
