@@ -99,6 +99,34 @@ Three tests show that the rule works in the usual cases:
 - If `Main.kt` gets new content and thus a newer mtime, the next build runs `compile` and `dex` again.
 - If no file changes, the next build runs no task.
 
+## Where it breaks
+
+`NaiveBuild` keeps no record of earlier builds. It decides only from the mtimes of the files that exist now. Thus it misses each change that does not make an input newer than an output. Three breaking tests show three such changes. Each test passes, so each flaw occurs.
+
+### An old source file comes back
+
+The first test builds `Main.kt` v1 and saves a copy of the file with its mtime. Then it builds v2. Then it puts v1 back with its old mtime:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="restoredSource" />
+
+The content of `Main.kt` is different from the content that the last build compiled. But `Main.class` is newer than `Main.kt` and `BuildConfig.java`, so `NaiveBuild` skips `compile`. `classes.dex` is newer than `Main.class`, so `NaiveBuild` also skips `dex`. `Main.class` still comes from v2.
+
+### A parameter changes
+
+The second test builds with `debuggable = true` and then with `debuggable = false`:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="parameter" />
+
+No file changes. `generateBuildConfig` has no input files, and its output exists, so `NaiveBuild` skips the task. `BuildConfig.java` still says `DEBUG = true`. The rule does not read the parameters of a task.
+
+### An output gets a hand edit
+
+The third test edits `classes.dex` by hand after a build:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="handEdit" />
+
+The edit gives `classes.dex` a newer mtime than `Main.class`. The rule accepts each output that is not older than the inputs, so `NaiveBuild` skips `dex` and keeps the edit.
+
 [^overview-is-build]: Gradle build overview, "What is a build?": [https://developer.android.com/build/gradle-build-overview#is-build?](https://developer.android.com/build/gradle-build-overview#is-build?)
 [^overview-happens-when]: Gradle build overview, "What happens when a Gradle build runs?": [https://developer.android.com/build/gradle-build-overview#happens-when](https://developer.android.com/build/gradle-build-overview#happens-when)
 [^incremental]: Incremental build: [https://docs.gradle.org/9.8.2/userguide/incremental_build.html](https://docs.gradle.org/9.8.2/userguide/incremental_build.html)
