@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- A normal permission. The system grants it at install and gives the app the group inet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A dangerous permission. It stays ungranted until the user or pm grant grants it. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <application>
+        <!-- android:exported is false, so system_server refuses a start from the shell or from another app. -->
+        <activity
+            android:name=".HiddenActivity"
+            android:exported="false" />
+    </application>
+
+</manifest>
