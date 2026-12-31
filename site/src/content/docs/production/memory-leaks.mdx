@@ -95,7 +95,7 @@ If the old activity stays on the heap after a GC, a path of strong references fr
 A leaked activity keeps more than itself:
 
 - An activity keeps its window, a `PhoneWindow`, in `mWindow`[^activity-948][^activity-9232]. The `PhoneWindow` keeps its `DecorView`, the top-level view of the window, in `mDecor`[^phonewindow-229]. `ActivityThread` sets `Activity.mDecor` to null, but `PhoneWindow.mDecor` still keeps the decor view. Thus a leaked activity can also keep its view tree.
-- A `View` keeps the `Context` that created it in `mContext`[^view-5397][^view-6016]. Thus a reference to one `View` or `Drawable` can leak the activity that it comes from[^dumpsys-meminfo].
+- A `View` keeps the `Context` that its constructor gets in `mContext`[^view-5397][^view-6016]. A reference to one `View` or `Drawable` can leak the activity that it comes from[^dumpsys-meminfo].
 
 These mistakes often leak an activity:
 
