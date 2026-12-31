@@ -264,7 +264,7 @@ Start an emulator with the system image of the checked stamp. From the repo root
 samples/gradlew -p samples :launch-app:assembleCiCdRelease
 ```
 
-The `ciCd` flavor has its own application ID, so the key changes of these prompts do not touch the `launchPath` app of Section 1. The prompts sign copies of its release APK with other keys. `apksigner sign` removes each signature that the APK already has, and then signs the APK[^help-sign-3]. The prompts use `apksigner` from the build tools 37.0.0.
+The `ciCd` flavor has its own application ID, so the key changes of these prompts do not touch the `launchPath` app of Section 1. The prompts sign copies of its release APK with other keys. `apksigner sign` removes each signature that the APK already has, and then signs the APK[^help-sign-3]. The prompts use `apksigner` from the build tools 37.0.0. By default, `apksigner` also signs with APK Signature Scheme v4, if the min and max SDK versions allow it. A v4 signature goes into a separate `.idsig` file[^apksigner-options]. The prompts turn off v4 with `--v4-signing-enabled false`, so `apksigner` writes no `.idsig` file.
 
 Set the paths, go to a new temporary directory, and make two keystores, `a.jks` and `b.jks`:
 
@@ -279,7 +279,7 @@ keytool -genkeypair -keystore b.jks -alias b -keyalg RSA -keysize 2048 -validity
 Sign a copy with key A. If the `ciCd` app is on the emulator, run `adb uninstall io.github.imgurpreetsk.afp.launchapp.ciCd` first. Then install the copy:
 
 ```sh
-$APKSIGNER sign --ks a.jks --ks-pass pass:afp-ci-cd --out a.apk $APK
+$APKSIGNER sign --v4-signing-enabled false --ks a.jks --ks-pass pass:afp-ci-cd --out a.apk $APK
 adb install a.apk
 ```
 
@@ -310,7 +310,7 @@ adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.ciCd | grep -E 'v
 Sign a second copy with key B, and install it as an update:
 
 ```sh
-$APKSIGNER sign --ks b.jks --ks-pass pass:afp-ci-cd --out b.apk $APK
+$APKSIGNER sign --v4-signing-enabled false --ks b.jks --ks-pass pass:afp-ci-cd --out b.apk $APK
 adb install -r b.apk
 ```
 
@@ -330,7 +330,7 @@ In the same directory, write a lineage from key A to key B. Sign a third copy wi
 
 ```sh
 $APKSIGNER rotate --out lineage --old-signer --ks a.jks --ks-pass pass:afp-ci-cd --new-signer --ks b.jks --ks-pass pass:afp-ci-cd
-$APKSIGNER sign --ks a.jks --ks-pass pass:afp-ci-cd --next-signer --ks b.jks --ks-pass pass:afp-ci-cd --lineage lineage --out ab.apk $APK
+$APKSIGNER sign --v4-signing-enabled false --ks a.jks --ks-pass pass:afp-ci-cd --next-signer --ks b.jks --ks-pass pass:afp-ci-cd --lineage lineage --out ab.apk $APK
 adb install -r ab.apk
 ```
 
@@ -466,6 +466,7 @@ Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package io.github.imgurpre
 [^apksigning-v3-2]: APK signature scheme v3.2: [https://source.android.com/docs/security/features/apksigning/v3-2](https://source.android.com/docs/security/features/apksigning/v3-2)
 [^apksigning-v3-2-block]: APK signature scheme v3.2, "APK signature scheme v3.2 block": [https://source.android.com/docs/security/features/apksigning/v3-2#apk-scheme-block](https://source.android.com/docs/security/features/apksigning/v3-2#apk-scheme-block)
 [^help-sign-3]: help_sign.txt, lines 3–4: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#3](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#3)
+[^apksigner-options]: apksigner, "General options": [https://developer.android.com/tools/apksigner#options-sign-general](https://developer.android.com/tools/apksigner#options-sign-general)
 [^settings-5362]: Settings.java, lines 5362–5367: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5362](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5362)
 [^settings-5397]: Settings.java, lines 5397–5399: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5397](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5397)
 [^settings-5629]: Settings.java, line 5629: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5629](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5629)
