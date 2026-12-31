@@ -214,7 +214,7 @@ With a startup profile, R8 splits the classes into startup classes and other cla
 
 ## Mental model
 
-ART runs a method in the interpreter, as JIT code or as AOT code. The JIT finds the hot methods, but its counters and its code are in the memory of one process, as in the rebuild. While the process runs, the profile saver writes what the process learned to a current profile, which is a file. Dexopt merges the current profiles into the reference profile, and dex2oat compiles the methods of the profile into AOT code with the `speed-profile` filter. The AOT code is in the odex file, so the next cold start does not interpret those methods. A Baseline Profile gives dexopt a profile earlier: Play or AGP installs it in a dm file, and ProfileInstaller copies it into the current profile after the first launch. R8 makes the code smaller and puts the startup classes first.
+ART runs a method in the interpreter, as JIT code or as AOT code. The JIT finds the hot methods, but its counters and its code are in the memory of one process, as in the rebuild. While the process runs, the profile saver writes what the process learned to a current profile, which is a file. Dexopt merges the current profiles into the reference profile, and dex2oat compiles the methods of the profile into AOT code with the `speed-profile` filter. The AOT code is in the odex file, so the next cold start does not interpret those methods. A Baseline Profile gives dexopt a profile earlier: Play or AGP installs it in a dm file, and ProfileInstaller copies it into the current profile about 5 seconds after the first frame of the first launch. R8 makes the code smaller and puts the startup classes first.
 
 ```mermaid
 flowchart LR
