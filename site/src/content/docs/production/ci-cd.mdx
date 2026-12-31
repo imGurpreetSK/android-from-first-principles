@@ -222,7 +222,7 @@ In the Google Play Developer API, `edits.insert` makes an edit for an app, `edit
 
 ## Mental model
 
-The identity of an app is its signer and the lineage of its past signers, with a flag set for each past signer. A pipeline keeps this identity and makes the `versionCode` greater for each release. Gradle signs the AAB with a key from a signing configuration that reads its secrets from outside the build files. Google Play makes the split APKs from the bundle and signs them with the app signing key. On the device, the package manager checks the APKs of an install session together, and each APK must have exactly the same signers. The package manager accepts an update if the update gives `INSTALLED_DATA` to the installed signer, or if the installed app gives `ROLLBACK` to the new signer. The v3.1 or v3 block of the APK holds the lineage with these flags. The package manager also refuses a lower `versionCode`. A key rotation adds the new key to the end of the lineage, and the old key stays in the lineage with its flags.
+The identity of an app is its signer and the lineage of its past signers, with a flag set for each past signer. A pipeline keeps this identity and makes the `versionCode` greater for each release. Gradle signs the AAB with a key from a signing configuration that reads its secrets from outside the build files. Google Play makes the split APKs from the bundle and signs them with the app signing key. On the device, the package manager checks the APKs of an install session together, and each APK must have exactly the same signers. The package manager accepts an update if the update gives `INSTALLED_DATA` to the installed signer, or if the installed app gives `ROLLBACK` to the new signer. The lineage with these flags comes from the v3 family block that the verifier picks: v3.2, v3.1 or v3. The package manager also refuses a lower `versionCode`. A key rotation adds the new key to the end of the lineage, and the old key stays in the lineage with its flags.
 
 ```mermaid
 flowchart TD
@@ -230,7 +230,7 @@ flowchart TD
   play --> session["Install session: each APK has the same package, versionCode and signers"]
   session --> sig{"Signer check: INSTALLED_DATA to the installed signer, or ROLLBACK to the new signer"}
   session --> ver{"versionCode check: not lower than the installed versionCode"}
-  block["v3.1 or v3 block: current signer and lineage with flags"] --> sig
+  block["v3.2, v3.1 or v3 block: current signer and lineage with flags"] --> sig
   sig -- "no" --> f1["INSTALL_FAILED_UPDATE_INCOMPATIBLE"]
   ver -- "no" --> f2["INSTALL_FAILED_VERSION_DOWNGRADE"]
   sig -- "yes" --> ok["The update installs if both checks pass"]
