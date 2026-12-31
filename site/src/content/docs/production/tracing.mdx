@@ -341,8 +341,8 @@ Read the async section and the counter:
 "afp.load",…
 
 "ts","value"
-…,1.0
-…,2.0
+…,1.000000
+…,2.000000
 ```
 
 `afp.load` begins on the main thread and ends on the worker. The systrace parser puts it on a process track, not on a thread track[^systrace-parser-188]. Thus the query of the sync sections does not show it. The counter `afp.items` is on a process counter track[^ds-atrace-sql]. The main thread wrote the first value, and the worker wrote the second value. Both values are on one track[^gs-atrace-counters].
