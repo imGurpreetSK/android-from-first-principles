@@ -181,7 +181,7 @@ The package manager also compares the `versionCode`. `verifyReplacingVersionCode
 
 `isDowngradePermitted` allows a downgrade only if the install flags have `INSTALL_REQUEST_DOWNGRADE`. Then it allows the downgrade if the platform build or the installed app is debuggable, or if the install flags also have `INSTALL_ALLOW_DOWNGRADE`. A code comment says that on user builds, only the sessions that the system server starts can downgrade an app[^pmsu-935].
 
-Thus each release needs a greater `versionCode`. Google Play allows at most 2100000000, and you cannot upload a `versionCode` that a previous version used[^versioning-settings]. The [Toolchain versions](/production/toolchain-versions/) chapter covers `minSdk`, `targetSdk` and the target API rules of Google Play.
+Give each release a greater `versionCode`. Google Play allows at most 2100000000, and you cannot upload a `versionCode` that a previous version used[^versioning-settings]. The [Toolchain versions](/production/toolchain-versions/) chapter covers `minSdk`, `targetSdk` and the target API rules of Google Play.
 
 ### Gradle signs the build in CI
 
