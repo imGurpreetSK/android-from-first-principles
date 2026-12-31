@@ -154,7 +154,7 @@ For Gradle, a task is a mutable unit of work[^taskexecution-106]. The task gives
 - the values of its input properties, and its input file properties[^taskexecution-342]
 - its output file properties[^taskexecution-370]
 
-Gradle runs each task through a fixed chain of steps. Each step wraps the next step. In this order, the chain loads the record of the previous execution, captures the new state, resolves the changes, skips the task if it is up to date, stores the new state and tries the build cache. The task action runs in the innermost step[^executionbuildservices-188].
+Gradle runs each task through a fixed chain of steps. Each step wraps the next step. From the outer step to the inner step, the chain loads the record of the previous execution, captures the new state, resolves the changes, skips the task if it is up to date, stores the new state and tries the build cache. The task action runs in the innermost step[^executionbuildservices-188].
 
 After the inner steps return, Gradle stores the new state as the record of the task: the implementation, the input values, the fingerprints of the input files and the snapshots of the outputs[^storeexecutionstatestep-45][^storeexecutionstatestep-99]. A fingerprint of the input files holds their paths and a hash of the content of each file[^incremental-how]. If the task fails and its outputs did not change, Gradle does not store the new state[^storeexecutionstatestep-63].
 
