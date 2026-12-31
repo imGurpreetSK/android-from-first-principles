@@ -53,6 +53,8 @@ sources:
   - https://developer.android.com/topic/performance/issues/launch-time
   - https://developer.android.com/about/versions/10/behavior-changes-10
   - https://developer.android.com/about/versions/16/behavior-changes-all
+  - https://android.googlesource.com/platform/art/+/refs/tags/android-12.0.0_r1/libartbase/base/compiler_filter.h
+  - https://android.googlesource.com/platform/art/+/refs/tags/android-14.0.0_r1/libartbase/base/compiler_filter.h
 rebuild: true
 device: true
 drafted: ai
@@ -136,6 +138,8 @@ On the device, ART Service asks artd to dexopt each DEX file, and artd runs dex2
 - `verify` verifies the DEX code and compiles nothing.
 - `speed-profile` verifies the DEX code, compiles the methods of the profile and optimizes the class loads of the classes of the profile.
 - `speed` verifies the DEX code and compiles all methods.
+
+Since Android 12, dex2oat has no `quicken` filter[^compiler-filter-12-32]. On Android 11 and lower, `quicken` verifies the DEX code and optimizes some DEX instructions for the interpreter[^configure-compiler-filters]. In the AOSP code, since Android 14, dex2oat has no `extract` filter[^compiler-filter-14-34].
 
 ART Service picks the filter from the compilation reason. It reads the filter for a reason from the system property `pm.dexopt.<reason>`[^reasonmapping-175]. AOSP sets these defaults, and a device can set other values. The `install` filter is `speed-profile`, so that dexopt can use the profile of a dm file[^runtime-libart-109]:
 
@@ -388,6 +392,8 @@ This prompt follows an app that Play does not install. In its first launch, the 
 [^artd-1280]: artd.cc, line 1280: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/artd/artd.cc#1280](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/artd/artd.cc#1280)
 [^compiler-filter-30]: compiler_filter.h, lines 30–43: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartbase/base/compiler_filter.h#30](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartbase/base/compiler_filter.h#30)
 [^configure-compiler-filters]: Configure ART, "Compiler filters": [https://source.android.com/docs/core/runtime/configure#compiler_filters](https://source.android.com/docs/core/runtime/configure#compiler_filters)
+[^compiler-filter-12-32]: compiler_filter.h at android-12.0.0_r1, lines 32–41: [https://android.googlesource.com/platform/art/+/refs/tags/android-12.0.0_r1/libartbase/base/compiler_filter.h#32](https://android.googlesource.com/platform/art/+/refs/tags/android-12.0.0_r1/libartbase/base/compiler_filter.h#32)
+[^compiler-filter-14-34]: compiler_filter.h at android-14.0.0_r1, lines 34–42: [https://android.googlesource.com/platform/art/+/refs/tags/android-14.0.0_r1/libartbase/base/compiler_filter.h#34](https://android.googlesource.com/platform/art/+/refs/tags/android-14.0.0_r1/libartbase/base/compiler_filter.h#34)
 [^reasonmapping-175]: ReasonMapping.java, lines 175–176: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ReasonMapping.java#175](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ReasonMapping.java#175)
 [^runtime-libart-109]: runtime_libart.mk, lines 109–131: [https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/runtime_libart.mk#109](https://android.googlesource.com/platform/build/+/refs/tags/android-17.0.0_r1/target/product/runtime_libart.mk#109)
 [^dexopter-701]: Dexopter.java, lines 701–711: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/Dexopter.java#701](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/Dexopter.java#701)
