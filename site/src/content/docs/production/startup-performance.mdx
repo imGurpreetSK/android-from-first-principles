@@ -115,7 +115,7 @@ ART keeps the hotness count of each method in `hotness_count_`, a 16-bit field o
 
 ### The profile saver writes a profile
 
-ART does not save the counters, but it saves a profile. A profile flags each method as hot, startup or post-startup. For ART, "hot" means JIT-warm[^profile-compilation-info-181].
+ART does not save the counters, but it saves a profile. A profile can flag a method as hot, startup, post-startup or a mix of these. For ART, "hot" means JIT-warm[^profile-compilation-info-181].
 
 The profile saver of ART waits until startup completes. Then it records the classes and methods that the process resolved, with the startup flag[^profile-saver-166]. It flags each warm method as hot[^profile-saver-674]. It also adds the methods that have profiling information in the JIT code cache, with the hot and post-startup flags[^profile-saver-915][^profile-saver-944]. Then it loads the profile file, merges the new data into it and saves it[^profile-saver-925][^profile-saver-995]. If the new data is small, the saver skips the write, except on a forced save[^profile-saver-975]. Only the app can access this file, and the AOT compiler reads it[^jit-flow].
 
