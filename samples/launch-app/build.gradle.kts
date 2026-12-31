@@ -130,6 +130,14 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the ci-cd chapter. Its device prompts sign the release APK of this flavor again with other keys.
+        create("ciCd") {
+            dimension = "chapter"
+            // The suffix lets the flavor install next to launchPath, so the key changes do not touch launchPath.
+            applicationIdSuffix = ".ciCd"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
