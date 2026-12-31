@@ -135,6 +135,8 @@ android {
             dimension = "chapter"
             // The suffix lets the flavor install next to launchPath.
             applicationIdSuffix = ".observability"
+            // ApplicationExitInfo, setProcessStateSummary and getHistoricalProcessExitReasons need API level 30.
+            minSdk = 30
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
