@@ -65,7 +65,30 @@ An app marks a section with `android.os.Trace`. `Trace.beginSection(name)` start
 
 This chapter builds a writer and a parser of trace events, and shows where the parser pairs an end with the wrong begin. Then it shows how Android and Perfetto record the events, how the real parser pairs them, and how to read the result.
 
+## Build it naive
+
+The rebuild is a writer and a parser of trace events, in plain Kotlin, in the module `samples/tracing`.
+
+The writer copies the message format of libcutils, the native trace library of Android. libcutils writes a begin event as the text `B|<pid>|<name>`. It writes an end event as `E|<pid>`, with no name[^trace-dev-cpp-72]. The pid is the process ID from `getpid()`[^trace-dev-inc-187]. "The real thing" shows the path from `android.os.Trace` to libcutils.
+
+Each writer gets a pid, a list and a clock. `begin(name)` adds a begin message to the list, and `end()` adds an end message. Each entry also gets the time of the clock. All writers add to one list. The list is a stand-in for the buffer that all events share[^gs-atrace-sdk]. The tests give a fake clock, so that each run gets the same times:
+
+<Snippet file="tracing/src/main/kotlin/NaiveTraceWriter.kt" region="writer" />
+
+The parser reads the list in order and makes slices. A slice has a name, a start time, a duration, a depth and a parent. The pid is the only ID in a message, so the parser keeps one stack of open slices for each pid:
+
+- A begin event pushes a new slice onto the stack. The slice takes its depth from the size of the stack, and its parent from the top of the stack.
+- An end event pops the top slice and sets its duration.
+- If the stack is empty, the parser drops the end event. For example, the begin event came before the trace started. The slice tracker of Perfetto also drops such an end event[^slice-tracker-230].
+
+<Snippet file="tracing/src/main/kotlin/NaiveTraceParser.kt" region="parser" />
+
+Three tests pass. The sections of one thread nest. The sections of two processes stay apart, because each pid has its own stack. The parser drops an end event that has no open slice.
+
 [^system-tracing]: Recording system traces with Perfetto: [https://perfetto.dev/docs/getting-started/system-tracing](https://perfetto.dev/docs/getting-started/system-tracing)
 [^trace-java-499]: Trace.java, lines 499–531: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499)
 [^custom-events]: Define custom events: [https://developer.android.com/topic/performance/tracing/custom-events](https://developer.android.com/topic/performance/tracing/custom-events)
 [^gs-atrace-sdk]: Instrumenting Android apps/platform with atrace, "Should I use Atrace or the Perfetto Tracing SDK?": [https://perfetto.dev/docs/getting-started/atrace#should-i-use-atrace-or-the-perfetto-tracing-sdk](https://perfetto.dev/docs/getting-started/atrace#should-i-use-atrace-or-the-perfetto-tracing-sdk)
+[^trace-dev-cpp-72]: trace-dev.cpp, lines 72–115: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#72](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.cpp#72)
+[^trace-dev-inc-187]: trace-dev.inc, lines 187–217: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#187](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/trace-dev.inc#187)
+[^slice-tracker-230]: slice_tracker.cc, lines 230–240: [https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#230](https://android.googlesource.com/platform/external/perfetto/+/refs/tags/android-17.0.0_r1/src/trace_processor/importers/common/slice_tracker.cc#230)
