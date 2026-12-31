@@ -1,0 +1,387 @@
+---
+title: "Gradle & the build"
+section: Production
+sidebar:
+  order: 6
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { gradle: "9.8.2", agp: "9.5.0" }
+sources:
+  - https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ResolveChangesStep.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/DefaultExecutionStateChangeDetector.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/OutputFileChanges.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/hashing-services/src/main/java/org/gradle/api/internal/changedetection/state/CachingFileHasher.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/caching/impl/DefaultCachingStateFactory.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/BuildCacheStep.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java
+  - https://github.com/gradle/gradle/blob/v9.8.2/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/resolveengine/LatestModuleConflictResolver.java
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/variant/AndroidComponentsExtension.kt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/dsl/BuildFeatures.kt
+  - https://developer.android.com/build/gradle-build-overview
+  - https://developer.android.com/build/build-variants
+  - https://developer.android.com/build/extend-agp
+  - https://developer.android.com/build/dependencies
+  - https://developer.android.com/build/gradle-dependency-resolution
+  - https://developer.android.com/build/optimize-your-build
+  - https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html
+  - https://docs.gradle.org/9.8.2/userguide/incremental_build.html
+  - https://docs.gradle.org/9.8.2/userguide/build_cache.html
+  - https://docs.gradle.org/9.8.2/userguide/configuration_cache.html
+  - https://docs.gradle.org/9.8.2/userguide/lazy_configuration.html
+rebuild: true
+device: false
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+Each time that you build an app, Gradle runs tasks. A task turns its inputs into its outputs. A plugin registers tasks and connects them by their inputs and outputs. For example, the Android Gradle plugin (AGP) registers the tasks that build an APK[^overview-is-build]. The [APK chapter](/launch-path/apk/) shows what the APK holds.
+
+An input can be a file, a directory or a value, for example a string or an integer. An output is only a file or a directory, because the task writes it to disk. If the output of one task is an input of a second task, the first task must run before the second task[^overview-is-build].
+
+A Gradle build has three phases[^overview-happens-when]:
+
+1. Initialization finds the projects of the build.
+2. Configuration runs the build files and registers the tasks of each project. Its result is a directed acyclic graph of tasks.
+3. Execution runs the tasks in the order of the graph. If the inputs of a task did not change since its last execution, Gradle skips the task.
+
+In the console output, Gradle marks such a task `UP-TO-DATE`[^incremental]. The skip decision must be correct. If Gradle skips a task after a change to one of its inputs, the output of the task is stale, and the APK can hold old code. If Gradle runs a task with no change to its inputs, the build takes more time for no result.
+
+A simple skip rule compares the last-modified times (mtimes) of files: skip a task if its oldest output is not older than its newest input. This chapter builds a task runner with that rule. Then it shows three changes that the rule misses, and the record that Gradle keeps to see them.
+
+## Build it naive
+
+The rebuild is a small task runner in plain Kotlin, in the module `samples/gradle-build`. It reads and writes no real files. A fake file system keeps each file in memory, as its bytes and its mtime. A fake clock gives the mtimes. The clock ticks on each write, so each write gets a newer mtime than each earlier write:
+
+<Snippet file="gradle-build/src/main/kotlin/FakeFileSystem.kt" region="fileSystem" />
+
+A task has input files, output files, parameters, the names of the tasks that it depends on, and an action. A parameter is an input that is not a file, for example `debuggable`:
+
+<Snippet file="gradle-build/src/main/kotlin/NaiveBuild.kt" region="task" />
+
+`run` gets the list of tasks and the name of a target task. It puts the tasks in order. Then, for each task, it runs the action, unless the task is up to date. It returns the names of the tasks that ran:
+
+<Snippet file="gradle-build/src/main/kotlin/NaiveBuild.kt" region="run" />
+
+`order` walks the tasks depth first. It adds a task to the list only after each task that the task depends on:
+
+<Snippet file="gradle-build/src/main/kotlin/NaiveBuild.kt" region="order" />
+
+`upToDate` is the mtime rule. A task is up to date if each output exists and the oldest output is not older than the newest input:
+
+<Snippet file="gradle-build/src/main/kotlin/NaiveBuild.kt" region="upToDate" />
+
+The tests use a small build with three tasks:
+
+- `generateBuildConfig` writes `BuildConfig.java` from the parameter `debuggable`.
+- `compile` turns `Main.kt` and `BuildConfig.java` into `Main.class`.
+- `dex` turns `Main.class` into `classes.dex`.
+
+The list puts `dex` first, so `order` must sort the tasks:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="tasks" />
+
+Three tests show that the rule works in the usual cases:
+
+- The first build runs `generateBuildConfig`, `compile` and `dex`, in that order.
+- If `Main.kt` gets new content and thus a newer mtime, the next build runs `compile` and `dex` again.
+- If no file changes, the next build runs no task.
+
+## Where it breaks
+
+`NaiveBuild` keeps no record of earlier builds. It decides only from the mtimes of the files that exist now. Thus it misses each change that does not make an input newer than an output. Three breaking tests show three such changes. Each test passes, so each flaw occurs.
+
+### An old source file comes back
+
+The first test builds `Main.kt` v1 and saves a copy of the file with its mtime. Then it builds v2. Then it puts v1 back with its old mtime:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="restoredSource" />
+
+The content of `Main.kt` is different from the content that the last build compiled. But `Main.class` is newer than `Main.kt` and `BuildConfig.java`, so `NaiveBuild` skips `compile`. `classes.dex` is newer than `Main.class`, so `NaiveBuild` also skips `dex`. `Main.class` still comes from v2.
+
+### A parameter changes
+
+The second test builds with `debuggable = true` and then with `debuggable = false`:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="parameter" />
+
+No file changes. `generateBuildConfig` has no input files, and its output exists, so `NaiveBuild` skips the task. `BuildConfig.java` still says `DEBUG = true`. The rule does not read the parameters of a task.
+
+### An output gets a hand edit
+
+The third test edits `classes.dex` by hand after a build:
+
+<Snippet file="gradle-build/src/test/kotlin/NaiveBuildTest.kt" region="handEdit" />
+
+The edit gives `classes.dex` a newer mtime than `Main.class`. The rule accepts each output that is not older than the inputs, so `NaiveBuild` skips `dex` and keeps the edit.
+
+## The real thing
+
+### The configuration phase makes the task graph
+
+In the initialization phase, Gradle evaluates `settings.gradle(.kts)` and creates one `Project` object for each project of the build[^lifecycle-initialization]. In the configuration phase, Gradle evaluates the build file of each project. Then it makes the task graph from the input and output dependencies of the tasks[^lifecycle-configuration]. The tasks of all projects form one directed acyclic graph[^lifecycle-task-graph]. In the execution phase, Gradle uses the graph to find which tasks to run and in which order[^lifecycle-execution].
+
+A task of the rebuild names its dependencies in `dependsOn`. In Gradle, the output of a task can be a `Provider`, and a `Provider` knows which task produces its value. If a task uses such a `Provider` as an input, Gradle adds the task dependency itself, with no `dependsOn`[^lazy-task-deps].
+
+Gradle walks the graph depth first, as `order` does. Gradle adds a task to the run order only after all dependencies of the task[^determineexecutionplanaction-157]. If the dependencies form a cycle, Gradle fails with the error "Circular dependency between the following tasks"[^determineexecutionplanaction-287]. `order` has no such check, so a cycle overflows its stack.
+
+<GoDeeper title="how Gradle walks the task graph">
+
+`DetermineExecutionPlanAction` keeps a queue of nodes. On the first visit of a node, it puts each successor of the node at the head of the queue and keeps the node in the queue. On the second visit, the walk has visited all successors, so it removes the node from the queue and adds the node to the end of the run order[^determineexecutionplanaction-157].
+
+If a successor is still in the current path of the walk, the graph has a cycle. Then Gradle removes the last `shouldRunAfter` edge of the walk, if one exists, and puts the walk back to its state before that edge. If no such edge exists, Gradle throws a `CircularReferenceException` with the tasks of the cycle[^determineexecutionplanaction-157][^determineexecutionplanaction-287].
+
+</GoDeeper>
+
+### Gradle keeps a record of each task
+
+A task gives Gradle its state:
+
+- its implementation: the task class and the implementation of each task action[^taskexecution-332]
+- the values of its input properties, and its input file properties[^taskexecution-342]
+- its output file properties[^taskexecution-370]
+
+Gradle runs each task through a fixed chain of steps. Each step wraps the next step. From the outer step to the inner step, the chain loads the record of the previous execution, captures the new state, resolves the changes, skips the task if it is up to date, stores the new state and tries the build cache. The task action runs in the innermost step[^executionbuildservices-188].
+
+After the inner steps return, Gradle stores the new state as the record of the task: the implementation, the input values, the fingerprints of the input files and the snapshots of the outputs[^storeexecutionstatestep-45][^storeexecutionstatestep-99]. A fingerprint of the input files holds their paths and a hash of the content of each file[^incremental-how]. If the task fails and its outputs did not change, Gradle does not store the new state[^storeexecutionstatestep-63].
+
+### Gradle compares the state with the record
+
+Before a task runs, Gradle compares its new state with the record. If no record exists, Gradle runs the task with the reason "No history is available."[^resolvechangesstep-72][^resolvechangesstep-35] `NaiveBuild` has no record at all. It uses mtimes in place of a record.
+
+If a record exists, Gradle runs the task again if the previous execution did not succeed, or if one of these items changed since that execution[^detector-93]:
+
+- the implementation of the task
+- the names or the values of the inputs that are not files
+- the names of the input file properties, or the input files
+- the names of the output properties, or the output files
+
+If no item changed, Gradle skips the task and marks it `UP-TO-DATE`[^skipuptodatestep-49][^skipuptodatestep-56]. Otherwise, Gradle logs the reasons at the info level, after the line "... is not up-to-date because:", and runs the next steps[^skipuptodatestep-73]. A task can turn off the up-to-date check with `doNotTrackState()`. Then Gradle runs the task in each build[^incremental-untracked].
+
+This comparison sees each change of the breaking tests:
+
+- The restored `Main.kt` has different content. Gradle compares the new fingerprint of an input with the recorded fingerprint, not with the mtime of an output. The fingerprints are different, so Gradle runs the task[^detector-93][^incremental-how].
+- A new value of `debuggable` is a change of an input value[^detector-62].
+- A hand edit changes the content hash of an output. Gradle compares the hash of each output with the recorded hash. A different hash is a change[^outputfilechanges-85].
+
+The comparison has two limits[^incremental-how]:
+
+- If the mtime and the size of a file did not change, Gradle reuses the old fingerprint of the file. Then Gradle does not see a change to the content. For this reason, the first breaking test puts v1 back with its own older mtime, not with the mtime of v2. v1 and v2 have the same size, so with the mtime of v2, Gradle does not see the change.
+- A new file in an output directory does not make the task out of date.
+
+<GoDeeper title="Gradle compares mtimes only for equality">
+
+`CachingFileHasher` keeps a stored hash for each file path, with the size and the mtime of the file. It reuses the stored hash only if two conditions are true. `timestampCanBeUsedToDetectFileChange` returns true for the mtime, and the size and the mtime are equal to the stored values. Otherwise, it hashes the content again and stores the new hash[^cachingfilehasher-84].
+
+Thus an older mtime also gives a new hash. `CachingFileHasher` compares mtimes only for equality, not for order.
+
+</GoDeeper>
+
+### Inputs that are not files
+
+A task must tell Gradle which of its properties are inputs and which are outputs. If a property affects the output and the task does not declare the property as an input, Gradle considers the task up to date when it is not[^incremental-inputs-outputs]. A task class declares its inputs and outputs with annotations on its properties[^incremental-annotations]. Gradle also treats the code of the task as an input[^incremental-how].
+
+The AGP task `generate<Variant>BuildConfig`[^generatebuildconfig-186] shows this. Its class, `GenerateBuildConfig`, declares `debuggable`, `versionCode` and the build config fields (`items`) as `@Input` properties[^generatebuildconfig-78][^generatebuildconfig-86][^generatebuildconfig-95]. Thus a new value of `debuggable` makes the task out of date. The second breaking test misses exactly this change.
+
+The output of the task is the directory of the generated Java source. If the option `ENABLE_BUILD_CONFIG_AS_BYTECODE` is on and the DSL declares no `buildConfigField`, the output is a `BuildConfig.jar` file[^generatebuildconfig-62][^generatebuildconfig-192]. The class has the annotation `@CacheableTask`[^generatebuildconfig-56].
+
+`buildFeatures.buildConfig` turns on the generation of the `BuildConfig` class. Its default value is false[^buildfeatures-45]. The launch app does not set it. To see `generate<Variant>BuildConfig` in the build of your app, set `buildConfig = true`.
+
+In the debug build type, use static values for the properties that go in the manifest or in resource files. If the build calculates the version code, the version name, resources or another value that changes the manifest, each run needs a full app build. This is also true if the change needs only a hot swap[^optimize-static].
+
+### The build cache
+
+The up-to-date check uses only the previous build in the same workspace. The build cache reuses task outputs from any earlier build in any location on the local machine. With a shared build cache, it also reuses task outputs from builds on other machines[^build-cache-intro]. The build cache is not on by default. To turn it on, run Gradle with `--build-cache`, or put `org.gradle.caching=true` in `gradle.properties`[^build-cache-enable]. A task type must opt in with `@CacheableTask`[^build-cache-details].
+
+Gradle finds the outputs by a cache key. The key is one hash of the task implementation, the names and values of the input properties, the names and fingerprint hashes of the input file properties, and the names of the output properties. Gradle calculates the key from the state before the execution, so the key holds no hash of an output[^defaultcachingstatefactory-49].
+
+If the build cache is on for a task, Gradle tries to load the outputs for the key. On a hit, Gradle does not run the task, and it marks the task `FROM-CACHE`. On a miss, Gradle runs the task. If the task succeeds, Gradle stores the outputs under the key[^buildcachestep-84][^buildcachestep-140]. Thus a task can be `FROM-CACHE` after a `clean`[^build-cache-example].
+
+### AGP makes the variants and their tasks
+
+AGP creates one variant for each combination of build type and product flavor[^overview-build-variants]. The number of variants is the product of the number of flavors in each flavor dimension and the number of build types[^build-variants-dimensions].
+
+`DimensionCombinator` calculates the combinations. If the module has no flavors, each build type is one variant[^dimensioncombinator-41][^dimensioncombinator-52]. Otherwise, each variant is one flavor from each dimension and one build type[^dimensioncombinator-81]. A module with flavors must declare at least one flavor dimension. If it declares exactly one, AGP assigns that dimension to each flavor that does not set one[^dimensioncombinator-102][^dimensioncombinator-142].
+
+The launch app of this series declares one flavor dimension, `chapter`, in `samples/launch-app/build.gradle.kts`. By default, AGP sets up the build types `debug` and `release`[^overview-build-variants]. Thus each flavor of the launch app gives two variants, for example `launchPathDebug` and `launchPathRelease`. A flavor can have its own dependencies, in the configuration `<flavor>Implementation`[^dependencies-variant].
+
+AGP does these steps in this order, all in the configuration phase[^extend-agp-flow]:
+
+1. The build scripts run and set the properties of the `android` DSL objects.
+2. It calls `finalizeDsl()`. Then it locks the DSL.
+3. It calls `beforeVariants()`. This callback can still change which variants AGP creates. For example, it can disable a variant[^build-variants-filter].
+4. It creates the variants. Then the list of variants and artifacts is final.
+5. It calls `onVariants()`. This callback can set values or providers on the `Property` objects of a variant. Then AGP locks the variants.
+6. It creates the tasks.
+
+`beforeVariants()` runs before AGP knows the artifacts, so it can still change the build flow[^androidcomponentsextension-62]. When `onVariants()` runs, the build flow is final. The `Property` values of a variant become task inputs. Connect them lazily, because a call to `get()` in the configuration phase is not safe[^androidcomponentsextension-103].
+
+<GoDeeper title="how VariantManager orders the callbacks">
+
+`VariantManager` gets the combinations from `DimensionCombinator`[^variantmanager-224]. For each combination, it creates a variant builder and runs the `beforeVariants` operations on it. If `enable` is false after these operations, `VariantManager` drops the combination[^variantmanager-317]. For each variant that it keeps, it returns a block that calls the `onVariants` operations[^variantmanager-996]. It runs these blocks only after it creates all variants. Thus all `beforeVariants` callbacks run before the first `onVariants` callback[^variantmanager-224].
+
+</GoDeeper>
+
+A plugin must not guess the names of AGP tasks. It must not add callbacks or dependencies to these tasks[^extend-agp-flow]. A plugin reads or changes the files between AGP tasks only through the `Artifacts` API[^androidcomponentsextension-103]. An artifact is a temporary or final file or directory that AGP produces in the build. For example, the `.class` files are temporary artifacts that later become dex files. The APK and the bundle are final artifacts[^artifacts-28]. A plugin gets an artifact as a lazy `Provider`[^artifacts-42]. For a task of its own that produces or consumes artifacts, a plugin calls `use(taskProvider)`. This call returns the operations for that task[^artifacts-108].
+
+### Dependencies
+
+Gradle also resolves the dependency graph. Two libraries can ask for two versions of a third library. By default, Gradle chooses the newest version. A newer version from a transitive dependency can also replace the version that the app asks for directly. In the report of the `dependencies` task, `->` shows that a requestor gets a version that it did not ask for[^dependency-resolution]. `LatestModuleConflictResolver` first keeps only the candidates with the highest base version[^latestmoduleconflictresolver-42].
+
+The configuration of a dependency also sets how much Gradle compiles again after a change. `implementation` keeps a dependency out of the compile classpath of the modules that depend on the module. If an `implementation` dependency changes its API, Gradle compiles again only that dependency and the modules that depend on it directly. `api` exports the dependency. If an `api` dependency changes its API, Gradle compiles again each module that has access to the dependency at compile time[^dependencies-configurations].
+
+### The configuration cache
+
+The up-to-date check and the build cache skip the execution of tasks. Without the configuration cache, the configuration phase runs in each build[^config-cache-lifecycle]. The configuration cache stores the result of the configuration phase: the task graph[^config-cache-intro]. If the next build asks for the same tasks and no configuration input changed, Gradle skips the whole configuration phase and loads the task graph from the cache[^config-cache-hit]. The configuration inputs include the build scripts, the files that the configuration phase reads, and the system properties and environment variables that it uses[^config-cache-inputs]. With the configuration cache, tasks of the same project can run in parallel[^config-cache-parallel]. Since Gradle 9.0, the configuration cache is the preferred mode. In Gradle 10, it will be on by default[^config-cache].
+
+In an Android build, the first build with the configuration cache prints "Calculating task graph as no configuration cache is available for tasks". Later builds print "Reusing configuration cache."[^optimize-config-cache]
+
+## Mental model
+
+A Gradle build has three phases. In the configuration phase, AGP creates the variants and their tasks, and Gradle connects the tasks by their inputs and outputs into a graph. The configuration cache can skip this phase. In the execution phase, Gradle runs the tasks in the order of the graph. Before each task, Gradle compares the new state of the task with the record of its last execution: the implementation, the input values, the fingerprints of the input files and the hashes of the outputs. If nothing changed, the task is `UP-TO-DATE`. If the build cache is on for the task and has outputs for the cache key, the task is `FROM-CACHE`. Otherwise, the task runs. Then Gradle stores the new state as the next record. A rule that compares only mtimes has no record, so it misses each change that does not make an input newer than an output.
+
+```mermaid
+flowchart TD
+  config["Configuration phase: AGP creates variants and tasks"] --> tg["Task graph from inputs and outputs"]
+  tg --> pick["Next task in the order of the graph"]
+  pick --> compare{"New state equal to the record?"}
+  compare -- yes --> up["UP-TO-DATE"]
+  compare -- no --> cache{"Build cache on for the task and has the key?"}
+  cache -- yes --> hit["FROM-CACHE"]
+  cache -- no --> run["Run the task action"]
+  hit --> store["Store the new record"]
+  run --> store
+```
+
+## Try it
+
+### 1. Give the rebuild a record
+
+Change `NaiveBuild` so that it keeps a record of each task, as Gradle does. After a task runs, store the content hash of each input, the parameters and the content hash of each output, under the name of the task. Before a task runs, calculate the same values again and compare them with the record. If they are equal, skip the task. Do not use the mtime rule. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :gradle-build:test
+```
+
+The three breaking tests fail, because the record sees each change. The other three tests pass. The Gradle output includes these lines:
+
+```
+NaiveBuildTest > naiveBuild_skipsTask_whenParameterChanges() FAILED
+    org.opentest4j.AssertionFailedError at NaiveBuildTest.kt:54
+
+NaiveBuildTest > naiveBuild_skipsCompile_whenSourceRestoredWithOlderTimestamp() FAILED
+    org.opentest4j.AssertionFailedError at NaiveBuildTest.kt:41
+
+NaiveBuildTest > naiveBuild_keepsHandEditedOutput() FAILED
+    org.opentest4j.AssertionFailedError at NaiveBuildTest.kt:68
+
+6 tests completed, 3 failed
+```
+
+### 2. Add a build cache
+
+Keep the record of prompt 1, and add a build cache to `NaiveBuild`:
+
+- Make a key from the content hash of each input, the parameters and the names of the outputs. Do not put the output hashes in the key, because the outputs can be absent when the build calculates the key.
+- After an action runs, keep the bytes of each output in a map under the key.
+- Before an action runs, find the key in the map. If the map has the key, write the stored outputs and do not run the action. Do not add the task to the list that `run` returns. Store the record of the task, as after a run.
+
+Then add a test. Build one time, delete `Main.class` and `classes.dex` with `fs.delete`, and build again. Assert that `run` returns an empty list and that `classes.dex` holds `dex(class(v1, DEBUG = true))`. Run the tests again:
+
+```sh
+samples/gradlew -p samples :gradle-build:test
+```
+
+The new test passes, because the cache gives back the outputs, as `FROM-CACHE` does in Gradle. The three breaking tests still fail. The Gradle output includes this line:
+
+```
+7 tests completed, 3 failed
+```
+
+[^overview-is-build]: Gradle build overview, "What is a build?": [https://developer.android.com/build/gradle-build-overview#is-build?](https://developer.android.com/build/gradle-build-overview#is-build?)
+[^overview-happens-when]: Gradle build overview, "What happens when a Gradle build runs?": [https://developer.android.com/build/gradle-build-overview#happens-when](https://developer.android.com/build/gradle-build-overview#happens-when)
+[^incremental]: Incremental build: [https://docs.gradle.org/9.8.2/userguide/incremental_build.html](https://docs.gradle.org/9.8.2/userguide/incremental_build.html)
+[^lifecycle-initialization]: Build Lifecycle, "Phase 1. Initialization": [https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#initialization](https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#initialization)
+[^lifecycle-configuration]: Build Lifecycle, "Phase 2. Configuration": [https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#configuration](https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#configuration)
+[^lifecycle-task-graph]: Build Lifecycle, "Task Graphs": [https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#task_graph](https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#task_graph)
+[^lifecycle-execution]: Build Lifecycle, "Phase 3. Execution": [https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#execution](https://docs.gradle.org/9.8.2/userguide/build_lifecycle.html#execution)
+[^lazy-task-deps]: Configuring Tasks Lazily, "Working with task inputs and outputs": [https://docs.gradle.org/9.8.2/userguide/lazy_configuration.html#working_with_task_dependencies_in_lazy_properties](https://docs.gradle.org/9.8.2/userguide/lazy_configuration.html#working_with_task_dependencies_in_lazy_properties)
+[^determineexecutionplanaction-157]: DetermineExecutionPlanAction.java, lines 157–200: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L157-L200](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L157-L200)
+[^determineexecutionplanaction-287]: DetermineExecutionPlanAction.java, lines 287–295: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L287-L295](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/execution/plan/DetermineExecutionPlanAction.java#L287-L295)
+[^taskexecution-332]: TaskExecution.java, lines 332–339: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L332-L339](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L332-L339)
+[^taskexecution-342]: TaskExecution.java, lines 342–367: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L342-L367](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L342-L367)
+[^taskexecution-370]: TaskExecution.java, lines 370–382: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L370-L382](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/TaskExecution.java#L370-L382)
+[^executionbuildservices-188]: ExecutionBuildServices.java, lines 188–210: [https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java#L188-L210](https://github.com/gradle/gradle/blob/v9.8.2/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java#L188-L210)
+[^storeexecutionstatestep-45]: StoreExecutionStateStep.java, lines 45–60: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java#L45-L60](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java#L45-L60)
+[^storeexecutionstatestep-99]: StoreExecutionStateStep.java, lines 99–132: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java#L99-L132](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java#L99-L132)
+[^incremental-how]: Incremental build, "How does it work?": [https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:how_does_it_work](https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:how_does_it_work)
+[^storeexecutionstatestep-63]: StoreExecutionStateStep.java, lines 63–73: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java#L63-L73](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/StoreExecutionStateStep.java#L63-L73)
+[^resolvechangesstep-72]: ResolveChangesStep.java, lines 72–77: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ResolveChangesStep.java#L72-L77](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ResolveChangesStep.java#L72-L77)
+[^resolvechangesstep-35]: ResolveChangesStep.java, line 35: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ResolveChangesStep.java#L35](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ResolveChangesStep.java#L35)
+[^detector-93]: DefaultExecutionStateChangeDetector.java, lines 93–110: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/DefaultExecutionStateChangeDetector.java#L93-L110](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/DefaultExecutionStateChangeDetector.java#L93-L110)
+[^skipuptodatestep-49]: SkipUpToDateStep.java, lines 49–53: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java#L49-L53](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java#L49-L53)
+[^skipuptodatestep-56]: SkipUpToDateStep.java, lines 56–63: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java#L56-L63](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java#L56-L63)
+[^skipuptodatestep-73]: SkipUpToDateStep.java, lines 73–88: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java#L73-L88](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/SkipUpToDateStep.java#L73-L88)
+[^incremental-untracked]: Incremental build, "Disabling up-to-date checks": [https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:disable-state-tracking](https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:disable-state-tracking)
+[^detector-62]: DefaultExecutionStateChangeDetector.java, lines 62–65: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/DefaultExecutionStateChangeDetector.java#L62-L65](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/DefaultExecutionStateChangeDetector.java#L62-L65)
+[^outputfilechanges-85]: OutputFileChanges.java, lines 85–97: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/OutputFileChanges.java#L85-L97](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/history/changes/OutputFileChanges.java#L85-L97)
+[^cachingfilehasher-84]: CachingFileHasher.java, lines 84–99: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/hashing-services/src/main/java/org/gradle/api/internal/changedetection/state/CachingFileHasher.java#L84-L99](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/hashing-services/src/main/java/org/gradle/api/internal/changedetection/state/CachingFileHasher.java#L84-L99)
+[^incremental-inputs-outputs]: Incremental build, "Task inputs and outputs": [https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:task_inputs_outputs](https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:task_inputs_outputs)
+[^incremental-annotations]: Incremental build, "Declaring inputs and outputs via annotations": [https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:task_input_output_annotations](https://docs.gradle.org/9.8.2/userguide/incremental_build.html#sec:task_input_output_annotations)
+[^generatebuildconfig-186]: GenerateBuildConfig.kt, line 186: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#186](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#186)
+[^generatebuildconfig-78]: GenerateBuildConfig.kt, line 78: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#78](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#78)
+[^generatebuildconfig-86]: GenerateBuildConfig.kt, line 86: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#86](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#86)
+[^generatebuildconfig-95]: GenerateBuildConfig.kt, line 95: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#95](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#95)
+[^generatebuildconfig-62]: GenerateBuildConfig.kt, lines 62–64: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#62](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#62)
+[^generatebuildconfig-192]: GenerateBuildConfig.kt, lines 192–207: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#192](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#192)
+[^generatebuildconfig-56]: GenerateBuildConfig.kt, line 56: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#56](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#56)
+[^buildfeatures-45]: BuildFeatures.kt, lines 45–52: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/dsl/BuildFeatures.kt#45](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/dsl/BuildFeatures.kt#45)
+[^optimize-static]: Optimize your build speed, "Use static build config values with your debug build": [https://developer.android.com/build/optimize-your-build#use_static_build_properties](https://developer.android.com/build/optimize-your-build#use_static_build_properties)
+[^build-cache-intro]: Build Cache, "Overview": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_intro](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_intro)
+[^build-cache-enable]: Build Cache, "Enable the Build Cache": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_enable](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_enable)
+[^build-cache-details]: Build Cache, "Cacheable tasks": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:task_output_caching_details](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:task_output_caching_details)
+[^defaultcachingstatefactory-49]: DefaultCachingStateFactory.java, lines 49–84: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/caching/impl/DefaultCachingStateFactory.java#L49-L84](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/caching/impl/DefaultCachingStateFactory.java#L49-L84)
+[^buildcachestep-84]: BuildCacheStep.java, lines 84–104: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/BuildCacheStep.java#L84-L104](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/BuildCacheStep.java#L84-L104)
+[^buildcachestep-140]: BuildCacheStep.java, lines 140–155: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/BuildCacheStep.java#L140-L155](https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/BuildCacheStep.java#L140-L155)
+[^build-cache-example]: Build Cache, "What does it look like": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:task_output_caching_example](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:task_output_caching_example)
+[^overview-build-variants]: Gradle build overview, "Build variants": [https://developer.android.com/build/gradle-build-overview#build-variants](https://developer.android.com/build/gradle-build-overview#build-variants)
+[^build-variants-dimensions]: Configure build variants, "Combine multiple product flavors with flavor dimensions": [https://developer.android.com/build/build-variants#flavor-dimensions](https://developer.android.com/build/build-variants#flavor-dimensions)
+[^dimensioncombinator-41]: DimensionCombinator.kt, lines 41–49: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#41](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#41)
+[^dimensioncombinator-52]: DimensionCombinator.kt, lines 52–64: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#52](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#52)
+[^dimensioncombinator-81]: DimensionCombinator.kt, lines 81–94: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#81](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#81)
+[^dimensioncombinator-102]: DimensionCombinator.kt, lines 102–110: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#102](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#102)
+[^dimensioncombinator-142]: DimensionCombinator.kt, lines 142–151: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#142](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/variant/DimensionCombinator.kt#142)
+[^dependencies-variant]: Add build dependencies, "Configure dependencies for a specific build variant": [https://developer.android.com/build/dependencies#configure-dependencies-for-specific-build-variant](https://developer.android.com/build/dependencies#configure-dependencies-for-specific-build-variant)
+[^extend-agp-flow]: Write Gradle plugins, "Android build flow and extension points": [https://developer.android.com/build/extend-agp#build-flow-extension-points](https://developer.android.com/build/extend-agp#build-flow-extension-points)
+[^build-variants-filter]: Configure build variants, "Filter variants": [https://developer.android.com/build/build-variants#filter-variants](https://developer.android.com/build/build-variants#filter-variants)
+[^androidcomponentsextension-62]: AndroidComponentsExtension.kt, lines 62–73: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/variant/AndroidComponentsExtension.kt#62](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/variant/AndroidComponentsExtension.kt#62)
+[^androidcomponentsextension-103]: AndroidComponentsExtension.kt, lines 103–117: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/variant/AndroidComponentsExtension.kt#103](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/variant/AndroidComponentsExtension.kt#103)
+[^variantmanager-224]: VariantManager.kt, lines 224–253: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt#224](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt#224)
+[^variantmanager-317]: VariantManager.kt, lines 317–321: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt#317](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt#317)
+[^variantmanager-996]: VariantManager.kt, lines 996–1001: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt#996](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/VariantManager.kt#996)
+[^artifacts-28]: Artifacts.kt, lines 28–39: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt#28](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt#28)
+[^artifacts-42]: Artifacts.kt, lines 42–47: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt#42](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt#42)
+[^artifacts-108]: Artifacts.kt, lines 108–114: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt#108](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/artifact/Artifacts.kt#108)
+[^dependency-resolution]: Gradle dependency resolution: [https://developer.android.com/build/gradle-dependency-resolution](https://developer.android.com/build/gradle-dependency-resolution)
+[^latestmoduleconflictresolver-42]: LatestModuleConflictResolver.java, lines 42–60: [https://github.com/gradle/gradle/blob/v9.8.2/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/resolveengine/LatestModuleConflictResolver.java#L42-L60](https://github.com/gradle/gradle/blob/v9.8.2/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/resolveengine/LatestModuleConflictResolver.java#L42-L60)
+[^dependencies-configurations]: Add build dependencies, "Configure dependencies": [https://developer.android.com/build/dependencies#dependency_configurations](https://developer.android.com/build/dependencies#dependency_configurations)
+[^config-cache-lifecycle]: Configuration Cache, "The Build Lifecycle": [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:lifecycle](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:lifecycle)
+[^config-cache-intro]: Configuration Cache, "Configuration Cache Basics": [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro)
+[^config-cache-hit]: Configuration Cache, "Cache Hit": [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#subsequent_runs](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#subsequent_runs)
+[^config-cache-inputs]: Configuration Cache, "Build Configuration Inputs": [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:build_configuration_inputs](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:build_configuration_inputs)
+[^config-cache-parallel]: Configuration Cache, "Parallel Task Execution": [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:parallel_task_execution](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:parallel_task_execution)
+[^config-cache]: Configuration Cache: [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html)
+[^optimize-config-cache]: Optimize your build speed, "Use the configuration cache": [https://developer.android.com/build/optimize-your-build#use-the-configuration-cache](https://developer.android.com/build/optimize-your-build#use-the-configuration-cache)
