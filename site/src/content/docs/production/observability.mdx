@@ -365,7 +365,9 @@ The output shows the same record: `reason=4 (APP CRASH(EXCEPTION))`, the descrip
 
 ### 3. Get an ANR and read its trace
 
-Long-press the `TextView`. The long-click handler sleeps for 60 s on the main thread. Then tap the `TextView` one time. When the ANR dialog shows, tap **Close app** before the 60 s end. Then start the activity again with the same `am start` command. If the sleep ends first, the tap in the queue runs the click handler, the app crashes, and the newest record has reason 4. In that case, do the prompt again.
+Wait a few minutes after the crash of prompt 2. Then long-press the `TextView`. The long-click handler sleeps for 60 s on the main thread. Then tap the `TextView` one time. When the ANR dialog shows, tap **Close app** before the 60 s end. Then start the activity again with the same `am start` command. If the sleep ends first, the tap in the queue runs the click handler, the app crashes, and the newest record has reason 4. In that case, wait a few minutes, and do the prompt again.
+
+The close button also calls `handleAppCrashLSPB` of `AppErrors`[^apperrors-496]. If the app crashed less than `MIN_CRASH_INTERVAL` before, this method removes the process with `REASON_CRASH`[^apperrors-945]. Then the ANR kill does nothing, because the activity manager already killed the process[^processrecord-1375]. The newest record then has reason 4.
 
 The `TextView` shows the record of the ANR:
 
@@ -514,3 +516,5 @@ Reason 6 is `REASON_ANR`[^aei-102]. The close button killed the process with the
 [^aei-102]: ApplicationExitInfo.java, lines 102–115: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#102](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#102)
 [^aei-1477]: ApplicationExitInfo.java, lines 1477–1515: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1477](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1477)
 [^aei-1551]: ApplicationExitInfo.java, lines 1551–1564: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1551](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ApplicationExitInfo.java#1551)
+[^apperrors-496]: AppErrors.java, lines 496–511: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppErrors.java#496](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/AppErrors.java#496)
+[^processrecord-1375]: ProcessRecord.java, lines 1375–1413: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java#1375](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessRecord.java#1375)
