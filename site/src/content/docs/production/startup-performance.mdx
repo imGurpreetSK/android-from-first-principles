@@ -226,6 +226,140 @@ flowchart LR
   aot --> next["Next cold start: profiled methods run AOT code"]
 ```
 
+## Try it
+
+### 1. Give the rebuild a profile
+
+Change the rebuild so that it keeps what a cold start learns, as ART does with a profile and dexopt:
+
+1. In `NaiveRuntime`, add two sets that last across cold starts: `profile` and `aot`. Give both sets to each new `NaiveProcess`.
+2. In `NaiveProcess.call`, return `true` at once if `aot` has the method. When a method goes into the JIT code cache, also add it to `profile`.
+3. Add `backgroundDexopt()` to `NaiveRuntime`. It adds each method of `profile` to `aot`.
+4. In the breaking test, call `runtime.backgroundDexopt()` on a new line between the two cold starts.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :startup-performance:test
+```
+
+The breaking test fails, because the flaw is gone. The other tests do not call `backgroundDexopt()`, so they pass. The Gradle output includes these lines:
+
+```
+NaiveRuntimeTest > jitOnly_secondColdStart_interpretsSameCallsAsFirst() FAILED
+    org.opentest4j.AssertionFailedError at NaiveRuntimeTest.kt:31
+
+3 tests completed, 1 failed
+```
+
+The test report gives the counts: `expected: <CallCounts(interpreted=10, compiled=5)> but was: <CallCounts(interpreted=0, compiled=15)>`. The second cold start interprets no call. The first cold start still interprets 10 calls, because no profile exists before the first run. A Baseline Profile is the fix for this case.
+
+### 2. Read the dexopt state with and without a Baseline Profile
+
+Start an emulator with the system image of the checked stamp. The `launchPath` flavor of the launch app has no Baseline Profile. The `startupPerformance` flavor adds a Baseline Profile with rules for `MainActivity`, and the library `androidx.profileinstaller`. From the repo root, install the release build of `launchPath`:
+
+```sh
+samples/gradlew -p samples :launch-app:installLaunchPathRelease
+```
+
+Read its dexopt state:
+
+```sh
+adb shell pm art dump io.github.imgurpreetsk.afp.launchapp
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+[io.github.imgurpreetsk.afp.launchapp]
+  path: /data/app/~~…/io.github.imgurpreetsk.afp.launchapp-…/base.apk
+    …: [status=verify] [reason=install] [primary-abi]
+      [location is …]
+```
+
+`pm art dump <package>` prints the dexopt state of the package[^artshellcommand-185]. It prints the package name and the path of each DEX file. For each instruction set, it prints a line with the compiler filter (`status`) and the compilation reason. The line of the primary ABI ends with `[primary-abi]`[^dumphelper-103][^dumphelper-154][^dumphelper-203]. If the emulator has a second instruction set, the output has one more line with no `[primary-abi]`.
+
+The reason `install` maps to `speed-profile`[^runtime-libart-109]. The app has no profile, so `Dexopter` changes the filter to `verify`[^dexopter-169].
+
+Then install the release build of `startupPerformance`, and read its dexopt state:
+
+```sh
+samples/gradlew -p samples :launch-app:installStartupPerformanceRelease
+```
+
+```sh
+adb shell pm art dump io.github.imgurpreetsk.afp.launchapp.startupPerformance
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+[io.github.imgurpreetsk.afp.launchapp.startupPerformance]
+  path: /data/app/~~…/io.github.imgurpreetsk.afp.launchapp.startupPerformance-…/base.apk
+    …: [status=speed-profile] [reason=install-dm] [primary-abi]
+      [location is …]
+```
+
+The release build is not debuggable, so AGP installs its Baseline Profile[^bp-overview-versions]. The install task puts the dm file next to the APK and installs both files together[^installapkutils-91][^installvarianttask-183]. The reason `install-dm` shows that dex2oat got a dm file[^dexopter-625]. The filter `speed-profile` shows that `Dexopter` had a profile[^dexopter-169].
+
+### 3. Install the APK with no dm file
+
+Uninstall the app of the flavor. Then build its APK, and install the APK alone:
+
+```sh
+adb uninstall io.github.imgurpreetsk.afp.launchapp.startupPerformance
+samples/gradlew -p samples :launch-app:assembleStartupPerformanceRelease
+adb install --no-incremental samples/launch-app/build/outputs/apk/startupPerformance/release/launch-app-startupPerformance-release.apk
+```
+
+The package manager skips dexopt for an incremental install[^dexopthelper-386], so the command uses `--no-incremental`. Read the dexopt state:
+
+```sh
+adb shell pm art dump io.github.imgurpreetsk.afp.launchapp.startupPerformance
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+[io.github.imgurpreetsk.afp.launchapp.startupPerformance]
+  path: /data/app/~~…/io.github.imgurpreetsk.afp.launchapp.startupPerformance-…/base.apk
+    …: [status=verify] [reason=install] [primary-abi]
+      [location is …]
+```
+
+The APK holds `assets/dexopt/baseline.prof`, but this entry is not an external profile. ART Service makes a reference profile only from an external profile: the prebuilt profile, the profile of a dm file or, on Android 15 and higher, the entry `assets/art-profile/baseline.prof`[^primarydexutils-361][^utils-523][^artd-464]. To check the APK, run `unzip -l` on it. It has no `assets/art-profile/` entry, and the install has no dm file. Thus `Dexopter` has no profile and uses `verify`[^dexopter-169].
+
+Start the app, and wait 10 seconds:
+
+```sh
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.startupPerformance/io.github.imgurpreetsk.afp.launchapp.MainActivity
+```
+
+About 5 seconds after the first frame, ProfileInstaller writes the Baseline Profile into the current profile of the app[^pi-initializer-105][^profileinstaller-426]. Then compile the app with the filter of background dexopt, and force the profile merge:
+
+```sh
+adb shell pm compile -r bg-dexopt --force-merge-profile io.github.imgurpreetsk.afp.launchapp.startupPerformance
+```
+
+Read the dexopt state again:
+
+```sh
+adb shell pm art dump io.github.imgurpreetsk.afp.launchapp.startupPerformance
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+[io.github.imgurpreetsk.afp.launchapp.startupPerformance]
+  path: /data/app/~~…/io.github.imgurpreetsk.afp.launchapp.startupPerformance-…/base.apk
+    …: [status=speed-profile] [reason=cmdline] [primary-abi]
+      [location is …]
+```
+
+`-r bg-dexopt` takes only the compiler filter and the priority of the reason `bg-dexopt`. The compilation reason stays `cmdline`[^artshellcommand-317]. `--force-merge-profile` asks for a forced merge[^artshellcommand-338][^dexopter-705]. Without a forced merge, profman merges only if the current profile adds at least 100 new methods or 50 new classes[^profile-assistant-93]. This profile is small, so without `--force-merge-profile` the state can stay `verify`.
+
+This prompt follows an app that Play does not install. Its first launch runs with no AOT code. The Baseline Profile helps only after ProfileInstaller copies it and dexopt runs.
+
 [^launch-time-states]: App startup time, "Understand the different app startup states": [https://developer.android.com/topic/performance/issues/launch-time#startup-state](https://developer.android.com/topic/performance/issues/launch-time#startup-state)
 [^launch-time-cold]: App startup time, "Cold start": [https://developer.android.com/topic/performance/issues/launch-time#cold](https://developer.android.com/topic/performance/issues/launch-time#cold)
 [^launch-time-ttfd]: App startup time, "Retrieve TTFD": [https://developer.android.com/topic/performance/issues/launch-time#retrieve-TTFD](https://developer.android.com/topic/performance/issues/launch-time#retrieve-TTFD)
@@ -334,3 +468,10 @@ flowchart LR
 [^psp-69]: PackageSplitPopulator.java, lines 69–85: [https://r8.googlesource.com/r8/+/refs/tags/9.5.28/src/main/java/com/android/tools/r8/dex/distribution/PackageSplitPopulator.java#69](https://r8.googlesource.com/r8/+/refs/tags/9.5.28/src/main/java/com/android/tools/r8/dex/distribution/PackageSplitPopulator.java#69)
 [^psp-186]: PackageSplitPopulator.java, lines 186–190: [https://r8.googlesource.com/r8/+/refs/tags/9.5.28/src/main/java/com/android/tools/r8/dex/distribution/PackageSplitPopulator.java#186](https://r8.googlesource.com/r8/+/refs/tags/9.5.28/src/main/java/com/android/tools/r8/dex/distribution/PackageSplitPopulator.java#186)
 [^psp-200]: PackageSplitPopulator.java, lines 200–219: [https://r8.googlesource.com/r8/+/refs/tags/9.5.28/src/main/java/com/android/tools/r8/dex/distribution/PackageSplitPopulator.java#200](https://r8.googlesource.com/r8/+/refs/tags/9.5.28/src/main/java/com/android/tools/r8/dex/distribution/PackageSplitPopulator.java#200)
+[^artshellcommand-185]: ArtShellCommand.java, lines 185–193: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ArtShellCommand.java#185](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ArtShellCommand.java#185)
+[^dumphelper-103]: DumpHelper.java, line 103: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/DumpHelper.java#103](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/DumpHelper.java#103)
+[^dumphelper-154]: DumpHelper.java, lines 154–165: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/DumpHelper.java#154](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/DumpHelper.java#154)
+[^dumphelper-203]: DumpHelper.java, lines 203–214: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/DumpHelper.java#203](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/DumpHelper.java#203)
+[^artshellcommand-317]: ArtShellCommand.java, lines 317–328: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ArtShellCommand.java#317](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ArtShellCommand.java#317)
+[^artshellcommand-338]: ArtShellCommand.java, lines 338–341: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ArtShellCommand.java#338](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/ArtShellCommand.java#338)
+[^dexopter-705]: Dexopter.java, lines 705–706: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/Dexopter.java#705](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/Dexopter.java#705)
