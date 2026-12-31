@@ -209,6 +209,189 @@ flowchart LR
   tp --> slices["slice table"]
 ```
 
+## Try it
+
+### 1. Give each event a thread ID
+
+Give the rebuild the fix of the real trace: a thread ID for each event, outside the message. Change the rebuild:
+
+1. Add a field `tid` to `Marker`. Give each `NaiveTraceWriter` its own thread ID, for example from a counter of writers. Put the ID in each entry that the writer adds.
+2. In `NaiveTraceParser`, select the stack by `tid`, not by the pid of the message.
+
+From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :tracing:test
+```
+
+The breaking test fails, because the flaw is gone. Now `inflate` gets the duration 2 and `decode` gets the duration 4, each at depth 0. The other tests pass. The writer test checks only the messages and the times, so the new field does not change its result. The Gradle output includes these lines:
+
+```
+NaiveTraceParserTest > naiveParser_closesWrongSlice_whenTwoThreadsInterleave() FAILED
+    org.opentest4j.AssertionFailedError at NaiveTraceParserTest.kt:74
+
+5 tests completed, 1 failed
+```
+
+Then end a section on a different thread. Add a test in which the main writer begins `load` and the worker writer ends it. The stack of the worker is empty, so the parser drops the end, and `load` stays open. The parser returns no slice for `load`. To fix this, add `beginAsync(name, cookie)` and `endAsync(name, cookie)` to the writer. Make them add `S|<pid>|<name>|<cookie>` and `F|<pid>|<name>|<cookie>`, the messages of libcutils for an async section[^trace-dev-cpp-72]. In the parser, keep the open async slices in a map whose key is the pid, the name and the cookie. The systrace parser selects the track of an async slice by the same three values[^systrace-parser-188].
+
+### 2. Trace two cold starts of the launch app
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `tracing` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installTracingRelease
+```
+
+The flavor has one activity, `TracingActivity`. In `onCreate`, the main thread begins the section `afp.main`, begins the async section `afp.load` with the cookie 1, and sets the counter `afp.items` to 1. Then it starts the thread `afp-worker`, which begins the section `afp.worker`. Two `CountDownLatch` objects make the order of the breaking test: the main thread begins, the worker begins, the main thread ends, and then the worker ends. Before its end, the worker sets `afp.items` to 2 and ends `afp.load`. Then the worker sleeps for 15 s. The content of the activity is one `TextView`.
+
+Record a cold start with only the `am` category:
+
+```sh
+adb shell am force-stop io.github.imgurpreetsk.afp.launchapp.tracing
+adb shell perfetto -D -o /data/misc/perfetto-traces/no-app.pftrace -t 10s am
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.tracing/io.github.imgurpreetsk.afp.launchapp.TracingActivity
+```
+
+After 10 s, copy the trace to your computer:
+
+```sh
+adb pull /data/misc/perfetto-traces/no-app.pftrace
+```
+
+Do the same steps again, with `-a io.github.imgurpreetsk.afp.launchapp.tracing` in the `perfetto` command and the file name `with-app.pftrace`:
+
+```sh
+adb shell am force-stop io.github.imgurpreetsk.afp.launchapp.tracing
+adb shell perfetto -D -o /data/misc/perfetto-traces/with-app.pftrace -t 10s am -a io.github.imgurpreetsk.afp.launchapp.tracing
+adb shell am start -W -n io.github.imgurpreetsk.afp.launchapp.tracing/io.github.imgurpreetsk.afp.launchapp.TracingActivity
+```
+
+After 10 s, copy the second trace:
+
+```sh
+adb pull /data/misc/perfetto-traces/with-app.pftrace
+```
+
+On your computer, download the trace processor wrapper of the release tag `v60.0`:
+
+```sh
+curl -LO https://raw.githubusercontent.com/google/perfetto/v60.0/tools/trace_processor
+chmod +x trace_processor
+```
+
+Count the slices of the app and the `bindApplication` slices in the first trace:
+
+```sh
+./trace_processor query no-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"name","n"
+"bindApplication",…
+```
+
+Run the same query on the second trace:
+
+```sh
+./trace_processor query with-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"name","n"
+"afp.load",1
+"afp.main",1
+"afp.worker",1
+"bindApplication",…
+```
+
+Both traces have `bindApplication`, a slice of the `am` category[^activitythread-2754]. Each process that starts during the trace writes it, so its count can be more than 1. Only `with-app.pftrace` has the `afp.*` slices. The app tag is on only in a process whose command line matches a `debug.atrace.app_N` pattern. The app is a release build, and on Android 17 no other condition controls the app tag[^trace-dev-inc-99][^trace-dev-inc-141]. The app process starts during the trace. Its app tag is on after the call to `Trace.setAppTracingAllowed` in `handleBindApplication`[^activitythread-8135][^android-os-trace-108].
+
+Read the sync sections of the app, with their threads:
+
+```sh
+./trace_processor query with-app.pftrace "SELECT t.name AS thread, s.name, s.depth, s.dur FROM slice s JOIN thread_track tt ON s.track_id = tt.id JOIN thread t USING (utid) WHERE s.name GLOB 'afp*' ORDER BY s.ts"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"thread","name","depth","dur"
+"…","afp.main",…,…
+"afp-worker","afp.worker",0,…
+```
+
+The two sync sections are on two thread tracks. `afp.worker` is at depth 0 on the track of `afp-worker`. On the track of the main thread, `afp.main` is in the `am` slice `activityStart`. `LaunchActivityItem.execute` runs `handleLaunchActivity` inside `activityStart`[^launchactivityitem-216], and `handleLaunchActivity` calls `onCreate` of the activity through `performLaunchActivity`[^activitythread-4781][^activitythread-4557]. Thus the depth of `afp.main` is 1 or more. Neither section is the parent of the other, and each section has its true duration. The events came in the order of the breaking test, but the sections pair correctly, because each ftrace event has the thread ID[^systrace-parser-148][^systrace-parser-169].
+
+Read the async section and the counter:
+
+```sh
+./trace_processor query with-app.pftrace "SELECT name, dur FROM slice WHERE name = 'afp.load'"
+./trace_processor query with-app.pftrace "SELECT ts, value FROM counter c JOIN process_counter_track t ON c.track_id = t.id WHERE t.name = 'afp.items'"
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+"name","dur"
+"afp.load",…
+
+"ts","value"
+…,1.0
+…,2.0
+```
+
+`afp.load` begins on the main thread and ends on the worker. The systrace parser puts it on a process track, not on a thread track[^systrace-parser-188]. Thus the query of the sync sections does not show it. The counter `afp.items` is on a process counter track[^ds-atrace-sql]. The main thread wrote the first value, and the worker wrote the second value. Both values are on one track[^gs-atrace-counters].
+
+In the blocks, the name of the main thread, the depth of `afp.main` and the values that change between runs (`ts`, `dur` and the count of `bindApplication`) show as `…`.
+
+### 3. Watch atrace set the app list
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the release build of the `tracing` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:installTracingRelease
+```
+
+Start a background trace of 20 s with the app tag:
+
+```sh
+adb shell perfetto -D -o /data/misc/perfetto-traces/props.pftrace -t 20s am -a io.github.imgurpreetsk.afp.launchapp.tracing
+```
+
+While the trace runs, read the three properties:
+
+```sh
+adb shell getprop debug.atrace.app_number
+adb shell getprop debug.atrace.app_0
+adb shell getprop debug.atrace.tags.enableflags
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+1
+io.github.imgurpreetsk.afp.launchapp.tracing
+0x40
+```
+
+`traced_probes` ran the atrace tool, and the atrace tool wrote these values[^ftrace-config-muxer-1041][^atrace-605][^atrace-813]. `app_number` is 1, and `app_0` is the package name. `enableflags` is the tag bitmask as a hex number[^atrace-574]. The `am` category sets the tag `ATRACE_TAG_ACTIVITY_MANAGER`[^atrace-110], bit 6, which is `0x40`[^trace-h-57].
+
+After the trace ends, run the three commands again. The first command prints an empty line. The other two commands print these lines:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+io.github.imgurpreetsk.afp.launchapp.tracing
+0
+```
+
+When the trace stopped, the atrace tool cleared `app_number` and set the tags to 0[^atrace-826]. `app_0` still holds the package name. But libcutils reads the count of the patterns from `app_number` first, with the default 0, so it reads no pattern[^trace-dev-inc-99]. Each process reads these properties again when the serial number of the tags property changes[^trace-dev-inc-79].
+
 [^system-tracing]: Recording system traces with Perfetto: [https://perfetto.dev/docs/getting-started/system-tracing](https://perfetto.dev/docs/getting-started/system-tracing)
 [^trace-java-499]: Trace.java, lines 499–531: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Trace.java#499)
 [^custom-events]: Define custom events: [https://developer.android.com/topic/performance/tracing/custom-events](https://developer.android.com/topic/performance/tracing/custom-events)
@@ -302,3 +485,8 @@ flowchart LR
 [^cpu-scheduling-end-state]: CPU Scheduling events, "Decoding end_state": [https://perfetto.dev/docs/data-sources/cpu-scheduling#decoding-end-state](https://perfetto.dev/docs/data-sources/cpu-scheduling#decoding-end-state)
 [^cpu-scheduling-wakeups]: CPU Scheduling events, "Scheduling wakeups and latency analysis": [https://perfetto.dev/docs/data-sources/cpu-scheduling#scheduling-wakeups-and-latency-analysis](https://perfetto.dev/docs/data-sources/cpu-scheduling#scheduling-wakeups-and-latency-analysis)
 [^cpu-scheduling]: CPU Scheduling events: [https://perfetto.dev/docs/data-sources/cpu-scheduling](https://perfetto.dev/docs/data-sources/cpu-scheduling)
+[^launchactivityitem-216]: LaunchActivityItem.java, lines 216–226: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/LaunchActivityItem.java#216](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/LaunchActivityItem.java#216)
+[^activitythread-4781]: ActivityThread.java, line 4781: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4781](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4781)
+[^activitythread-4557]: ActivityThread.java, lines 4557–4559: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4557](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#4557)
+[^atrace-110]: atrace.cpp, line 110: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#110](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/atrace/atrace.cpp#110)
+[^trace-h-57]: trace.h, line 57: [https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h#57](https://android.googlesource.com/platform/system/core/+/refs/tags/android-17.0.0_r1/libcutils/include/cutils/trace.h#57)
