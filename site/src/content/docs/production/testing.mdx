@@ -260,7 +260,7 @@ Start an emulator with the system image of the checked stamp. From the repo root
 samples/gradlew -p samples :launch-app:installInstrumentedTestingRelease
 ```
 
-The flavor has one activity, `LoadingActivity`. It shows the text "Loading", and a background thread sets the text "Loaded" after 10 s. The flavor also has one instrumentation, `WaitInstrumentation`, a plain Java subclass of `android.app.Instrumentation` with no library. Its manifest element names the app itself as the target package. Thus the test package and the target package are one package, and the signature check of AMS passes[^ams-15355].
+The flavor has one activity, `LoadingActivity`. It shows the text "Loading". A background thread waits 10 s. Then it calls `runOnUiThread`, and the main thread sets the text "Loaded". The flavor also has one instrumentation, `WaitInstrumentation`, a plain Java subclass of `android.app.Instrumentation` with no library. Its manifest element names the app itself as the target package. Thus the test package and the target package are one package, and the signature check of AMS passes[^ams-15355].
 
 List the instrumentations on the device. The AndroidJUnitRunner page uses this command to find a target instrumentation[^runner-enable-command]:
 
