@@ -170,6 +170,14 @@ android {
             // The baseline of the chapter is Android 17 (API level 37).
             targetSdk = 37
         }
+        // The app of the toolchain-versions chapter. Its device prompts run installToolchainVersionsRelease.
+        create("toolchainVersions") {
+            dimension = "chapter"
+            // A separate package, so that the am compat overrides of the chapter never change launchPath.
+            applicationIdSuffix = ".toolchainVersions"
+            // The baseline of the chapter is Android 17 (API level 37).
+            targetSdk = 37
+        }
     }
 }
 
