@@ -160,7 +160,7 @@ Since Android 17, this path has three new steps:
 - `CompatConfig` leaves out of the disabled list each change that the preloaded rules already turn off[^compatconfig-184].
 - The app process checks the preloaded rules[^appcompat-131].
 
-The fields of `AppCompatCallbacks` that hold the lists are final[^appcompat-34]. Thus a new override has an effect only in a new process.
+The fields of `AppCompatCallbacks` that hold the lists are final[^appcompat-34]. The Javadoc of `CompatChange.addPackageOverrideInternal` says that an override takes effect only after the process of the package restarts[^compatchange-131]. Thus a new override has an effect only in a new process.
 
 <GoDeeper title="the rules that Zygote preloads">
 
@@ -485,6 +485,7 @@ With no override, the targetSdk decides again.
 [^appcompat-111]: AppCompatCallbacks.java, lines 111–116: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#111](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#111)
 [^appcompat-131]: AppCompatCallbacks.java, lines 131–147: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#131](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#131)
 [^appcompat-34]: AppCompatCallbacks.java, lines 34–37: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#34](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#34)
+[^compatchange-131]: CompatChange.java, lines 131–138: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#131](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#131)
 [^zygoteinit-150]: ZygoteInit.java, line 150: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/ZygoteInit.java#150](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/ZygoteInit.java#150)
 [^zygoteinit-234]: ZygoteInit.java, lines 234–237: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/ZygoteInit.java#234](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/ZygoteInit.java#234)
 [^compatibilityrules-77]: CompatibilityRules.java, lines 77–88: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/CompatibilityRules.java#77](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/CompatibilityRules.java#77)
