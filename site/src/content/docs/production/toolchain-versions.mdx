@@ -136,13 +136,13 @@ In `system_server`, `CompatChange.isEnabled` decides one change for one app. It 
 
 The `min()` is the fix for the flaw of the rebuild. On the device of the breaking test, `min(38, 37)` is 37. 37 is less than 38, so the change is off. Prompt 1 of "Try it" adds this clamp to the rebuild.
 
-`AndroidBuildClassifier.platformTargetSdk()` gives the platform target SDK. On a release build, `Build.VERSION.CODENAME` is `REL`, and the value is `Build.VERSION.SDK_INT`. On other builds, the value is `CUR_DEVELOPMENT`[^abc-32]. `CUR_DEVELOPMENT` is 10000[^build-597]. On a preview build, an app that targets the codename of the preview also gets the targetSdk `CUR_DEVELOPMENT`[^fpu-389]. Thus the clamp keeps the changes of the preview on for that app. During a preview, some changes use 10000 as their API level[^test-debug-identify-dev].
+`AndroidBuildClassifier.platformTargetSdk()` gives the platform target SDK. On a final build of Android, `Build.VERSION.CODENAME` is `REL`, and the value is `Build.VERSION.SDK_INT`. On other builds of Android, the value is `CUR_DEVELOPMENT`[^abc-32]. `CUR_DEVELOPMENT` is 10000[^build-597]. On a preview build, an app that targets the codename of the preview also gets the targetSdk `CUR_DEVELOPMENT`[^fpu-389]. Thus the clamp keeps the changes of the preview on for that app. During a preview, some changes use 10000 as their API level[^test-debug-identify-dev].
 
-Since Android 15, and in some later builds of Android 14 from `android-14.0.0_r29`, `CompatChange` has this clamp[^compatchange-14-251].
+Since Android 15, and in some later tags of Android 14 from `android-14.0.0_r29`, `CompatChange` has this clamp[^compatchange-14-251].
 
 `SDK_INT` is the major SDK version of the device, from the property `ro.build.version.sdk`[^build-443]. `SDK_INT_FULL` adds the minor version. The Javadoc of `SDK_INT_FULL` says that minor releases have no changes gated by `targetSdkVersion`[^build-446]. Thus the major version is enough for the clamp.
 
-Since Android 16, and in some later builds of Android 15 from `android-15.0.0_r20`, `Build.VERSION.SDK_INT_FULL` gives the major and the minor SDK version[^build-16-433]. Android 16 is API level 36[^test-debug-learn-more]. Before you read `SDK_INT_FULL`, make sure that `SDK_INT` is 36 or higher.
+Since Android 16, and in some later tags of Android 15 from `android-15.0.0_r20`, `Build.VERSION.SDK_INT_FULL` gives the major and the minor SDK version[^build-16-433]. Android 16 is API level 36[^test-debug-learn-more]. Before you read `SDK_INT_FULL`, make sure that `SDK_INT` is 36 or higher.
 
 `adb shell dumpsys platform_compat` lists each change of the table[^test-debug-identify-adb]. `PlatformCompat.dump` prints each change with `CompatChange.toString()`[^platformcompat-504][^compatconfig-725]. Each line has the ID. If the change has a name, the line also has the name. If targetSdk gates the change, the line also has `enableSinceTargetSdk`. If a package has an override, the line also has `packageOverrides` and `rawOverrides`[^compatchange-363]. The page of the tools shows `enableAfterTargetSdk=` in this output[^test-debug-identify-adb], but at `android-17.0.0_r1` the code prints `enableSinceTargetSdk=`[^compatchange-363]. Prompt 2 of "Try it" reads one line.
 
