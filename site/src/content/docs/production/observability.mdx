@@ -96,7 +96,7 @@ The reporter runs inside the process that it watches. It writes a record only if
 
 The test passes, so the flaw occurs. Process 1 died, but process 2 finds no record. For the reporter, the death did not occur.
 
-Android kills app processes in this way. The documentation of `Activity` says that, after a killable lifecycle method returns, the system can kill the process "at any time without another line of its code being executed"[^activity-465]. The [process-death chapter](/state-survival/process-death/) shows that lmkd kills a process with `SIGKILL` when memory is low. After a silent ANR, `system_server` kills the process of the app[^perrstate-779]. A reporter inside the process cannot write a record of such a death. "The real thing" shows the fix of the platform: `system_server` writes a record of each death, outside the app process.
+Android kills app processes in this way. The documentation of `Activity` says that, after a killable lifecycle method returns, the system can kill the process "at any time without another line of its code being executed"[^activity-465]. The [process-death chapter](/state-survival/process-death/) shows that lmkd kills a process with `SIGKILL` when memory is low. After a silent ANR, an ANR with no dialog, `system_server` kills the process of the app[^perrstate-779]. The [threads-and-anr chapter](/concurrency/threads-and-anr/) shows when an ANR is silent. A reporter inside the process cannot write a record of such a death. "The real thing" shows the fix of the platform: `system_server` writes a record of each death, outside the app process.
 
 ## The real thing
 
