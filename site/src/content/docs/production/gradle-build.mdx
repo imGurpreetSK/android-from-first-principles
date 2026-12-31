@@ -200,6 +200,8 @@ The output of the task is the directory of the generated Java source. If the opt
 
 `buildFeatures.buildConfig` turns on the generation of the `BuildConfig` class. Its default value is false[^buildfeatures-45]. The launch app does not set it. To see `generate<Variant>BuildConfig` in the build of your app, set `buildConfig = true`.
 
+In the debug build type, use static values for the properties that go in the manifest or in resource files. If the build calculates the version code, the version name, resources or another value that changes the manifest, each run needs a full app build. This is also true if the change needs only a hot swap[^optimize-static].
+
 ### The build cache
 
 The up-to-date check uses only the previous build in the same workspace. The build cache reuses task outputs from any earlier build in any location on the local machine. With a shared build cache, it also reuses task outputs from builds on other machines[^build-cache-intro]. The build cache is not on by default. To turn it on, run Gradle with `--build-cache`, or put `org.gradle.caching=true` in `gradle.properties`[^build-cache-enable]. A task type must opt in with `@CacheableTask`[^build-cache-details].
@@ -246,8 +248,6 @@ The configuration of a dependency also sets how much Gradle compiles again after
 The up-to-date check and the build cache skip the execution of tasks. Without the configuration cache, the configuration phase runs in each build[^config-cache-lifecycle]. The configuration cache stores the result of the configuration phase: the task graph[^config-cache-intro]. If the next build asks for the same tasks and no configuration input changed, Gradle skips the whole configuration phase and loads the task graph from the cache[^config-cache-hit]. The configuration inputs include the build scripts, the files that the configuration phase reads, and the system properties and environment variables that it uses[^config-cache-inputs]. With the configuration cache, tasks of the same project can run in parallel[^config-cache-parallel]. Since Gradle 9.0, the configuration cache is the preferred mode. In Gradle 10, it will be on by default[^config-cache].
 
 In an Android build, the first build with the configuration cache prints "Calculating task graph as no configuration cache is available for tasks". Later builds print "Reusing configuration cache."[^optimize-config-cache]
-
-In the debug build type, use static values for the properties that go in the manifest or in resource files. If the build calculates the version code, the version name, resources or another value that changes the manifest, each run needs a full app build. This is also true if the change needs only a hot swap[^optimize-static].
 
 ## Mental model
 
@@ -349,6 +349,7 @@ The new test passes, because the cache gives back the outputs, as `FROM-CACHE` d
 [^generatebuildconfig-192]: GenerateBuildConfig.kt, lines 192–207: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#192](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#192)
 [^generatebuildconfig-56]: GenerateBuildConfig.kt, line 56: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#56](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/GenerateBuildConfig.kt#56)
 [^buildfeatures-45]: BuildFeatures.kt, lines 45–52: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/dsl/BuildFeatures.kt#45](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-api/src/main/java/com/android/build/api/dsl/BuildFeatures.kt#45)
+[^optimize-static]: Optimize your build speed, "Use static build config values with your debug build": [https://developer.android.com/build/optimize-your-build#use_static_build_properties](https://developer.android.com/build/optimize-your-build#use_static_build_properties)
 [^build-cache-intro]: Build Cache, "Overview": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_intro](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_intro)
 [^build-cache-enable]: Build Cache, "Enable the Build Cache": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_enable](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:build_cache_enable)
 [^build-cache-details]: Build Cache, "Cacheable tasks": [https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:task_output_caching_details](https://docs.gradle.org/9.8.2/userguide/build_cache.html#sec:task_output_caching_details)
@@ -384,4 +385,3 @@ The new test passes, because the cache gives back the outputs, as `FROM-CACHE` d
 [^config-cache-parallel]: Configuration Cache, "Parallel Task Execution": [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:parallel_task_execution](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html#config_cache:intro:parallel_task_execution)
 [^config-cache]: Configuration Cache: [https://docs.gradle.org/9.8.2/userguide/configuration_cache.html](https://docs.gradle.org/9.8.2/userguide/configuration_cache.html)
 [^optimize-config-cache]: Optimize your build speed, "Use the configuration cache": [https://developer.android.com/build/optimize-your-build#use-the-configuration-cache](https://developer.android.com/build/optimize-your-build#use-the-configuration-cache)
-[^optimize-static]: Optimize your build speed, "Use static build config values with your debug build": [https://developer.android.com/build/optimize-your-build#use_static_build_properties](https://developer.android.com/build/optimize-your-build#use_static_build_properties)
