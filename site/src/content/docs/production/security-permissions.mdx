@@ -172,7 +172,7 @@ All three wrappers end in `checkPermission`, which calls `PermissionManager.chec
 
 The check starts from the UID that the driver supplied. A caller cannot name another package and get the grants of that package.
 
-Some APIs take a package name from the caller, as the `Request` of the rebuild does. Then the system checks the name against the UID. `AppOpsService.verifyAndGetBypass` finds the UID of the named package. If that UID is not the given UID, it throws `SecurityException` with the message `Specified package "…" under uid … but it is not`[^appops-5218]. `AppOpsService.checkPackage` returns `MODE_ERRORED` for such a pair[^appops-3228]. For example, `ContentProvider.getCallingAttributionSource` calls `checkPackage` with `Binder.getCallingUid()` and the package name of the caller[^contentprovider-1209].
+Some APIs take a package name from the caller, as the `Request` of the rebuild does. Then the system checks the name against the UID. `AppOpsService.verifyAndGetBypass` finds the UID of the named package. If that UID is not the given UID, it throws `SecurityException` with the message `Specified package "…" under uid … but it is not`[^appops-5218]. `AppOpsService.checkPackage` returns `MODE_ERRORED` for such a pair[^appops-3228]. For example, `ContentProvider.getCallingAttributionSource` calls `AppOpsManager.checkPackage` with `Binder.getCallingUid()` and the package name of the attribution source[^contentprovider-1209].
 
 ### Install-time permissions
 
