@@ -135,7 +135,7 @@ At install, the package manager gives a new package the first free app ID at or 
 
 A UID is the user ID × 100000 + the app ID[^userhandle-411][^userhandle-51]. Thus the same app has a different UID in each user, but the same app ID. The [zygote chapter](/launch-path/zygote/) shows how the app process takes this UID at fork.
 
-Since Android 13, `android:sharedUserId` is a deprecated attribute. If an app sets `android:sharedUserMaxSdkVersion` to 32, a new install on Android 13 or higher behaves as if the app has no `android:sharedUserId`. An update keeps the shared user ID[^android-13-shared-user-id].
+`android:sharedUserId` is a deprecated attribute. Since Android 13, if an app sets `android:sharedUserMaxSdkVersion` to 32, a new install behaves as if the app has no `android:sharedUserId`. An update keeps the shared user ID[^android-13-shared-user-id].
 
 The UID also protects the files of the app. The private data directory belongs to the UID of the app, as "The problem" shows. The [Files & DataStore chapter](/data-io/files-and-datastore/) covers the storage view of an app.
 
