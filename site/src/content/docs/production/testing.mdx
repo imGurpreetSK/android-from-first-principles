@@ -78,7 +78,7 @@ The rebuild is plain Kotlin, in the module `samples/testing`. It has no threads 
 
 <Snippet file="testing/src/main/kotlin/GreetingScreen.kt" region="screen" />
 
-`NaiveIdleWaiter` is the wait. It runs the due messages of the main queue until the queue has no due message. Then it returns. If a message posts a new message, the new message is also due, so the wait runs it too. The wait returns also if the queue has a message that is due later. Thus "idle" means "no due message", not "no message". A test of the rebuild shows this with `postDelayed(100)`:
+`NaiveIdleWaiter` is the wait. It runs the due messages of the main queue until the queue has no due message. Then it returns. If a message posts a new message, the new message is also due, so the wait runs it too. The wait returns also if the queue has a message that is due later. Thus "idle" means "no due message", not "no message". The test `waitForIdle_doesNotRunMessage_thatIsDueLater` shows this with `postDelayed(100)`. This is the wait:
 
 <Snippet file="testing/src/main/kotlin/NaiveIdleWaiter.kt" region="wait" />
 
