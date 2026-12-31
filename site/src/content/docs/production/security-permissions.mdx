@@ -73,3 +73,30 @@ device: true
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A phone keeps the contacts of its user. It has a camera and a network connection. It also runs apps from many developers. Android must decide which app can use which data and which service.
+
+Android gives each app a unique user ID (UID) and runs the app in its own process. The kernel enforces the Application Sandbox with the user and group IDs of the apps. The sandbox is in the kernel, so it also applies to native code[^app-sandbox]. For example, installd creates the private data directory of an app. The UID of the app owns the directory. If the app targets API level 24 or higher, the mode of the directory is 0700[^installd-852].
+
+Apps must also use data and services that they do not own, for example the contacts of the user. A process can interact with another process only through remote procedure calls. The Android mechanism for these calls is Binder. The receiver cannot trust the code of the caller, so the receiver of a Binder call checks the permission[^permissions-md-definitions].
+
+A permission is a name. An app requests a permission with a `<uses-permission>` element in its manifest. The protection level of the permission decides when the system grants it[^permissions-md-requesting]:
+
+- The system grants an install-time permission when the user installs the app. Normal and signature permissions are install-time permissions[^perm-overview-install-time].
+- Another name for a runtime permission is a dangerous permission. The app must request it while the app runs, and the system shows a prompt to the user[^perm-overview-runtime].
+- A special permission has the protection level `appop`. The Special app access page in system settings shows many of these permissions as toggles[^perm-overview-special].
+
+Each check needs two facts: who calls, and what that caller has. This chapter builds a permission check in which the caller states its own identity. Then it shows how the platform gets an identity that the caller cannot change.
+
+[^app-sandbox]: Application Sandbox: [https://source.android.com/docs/security/app-sandbox](https://source.android.com/docs/security/app-sandbox)
+[^installd-852]: InstalldNativeService.cpp, lines 852–877: [https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852](https://android.googlesource.com/platform/frameworks/native/+/refs/tags/android-17.0.0_r1/cmds/installd/InstalldNativeService.cpp#852)
+[^permissions-md-definitions]: Permissions.md, "Definitions": [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#definitions)
+[^permissions-md-requesting]: Permissions.md, "Requesting a permission": [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#requesting-a-permission](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/permission/Permissions.md#requesting-a-permission)
+[^perm-overview-install-time]: Permissions on Android, "Install-time permissions": [https://developer.android.com/guide/topics/permissions/overview#install-time](https://developer.android.com/guide/topics/permissions/overview#install-time)
+[^perm-overview-runtime]: Permissions on Android, "Runtime permissions": [https://developer.android.com/guide/topics/permissions/overview#runtime](https://developer.android.com/guide/topics/permissions/overview#runtime)
+[^perm-overview-special]: Permissions on Android, "Special permissions": [https://developer.android.com/guide/topics/permissions/overview#special](https://developer.android.com/guide/topics/permissions/overview#special)
