@@ -107,7 +107,7 @@ A `Request` is the stand-in for a Binder call. The app that sends a request writ
 
 <Snippet file="security-permissions/src/main/kotlin/NaiveContactsService.kt" region="call" />
 
-`NaiveContactsService` returns the contacts only if the caller has `READ_CONTACTS`. It finds the UID from `callerPackage` and checks the grant of that UID. If the check fails, it throws `SecurityException`:
+`NaiveContactsService` returns the contacts only if the package that the request names has `READ_CONTACTS`. It finds the UID from `callerPackage` and checks the grant of that UID. If the check fails, it throws `SecurityException`:
 
 <Snippet file="security-permissions/src/main/kotlin/NaiveContactsService.kt" region="service" />
 
