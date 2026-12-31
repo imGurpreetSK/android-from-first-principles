@@ -72,6 +72,7 @@ sources:
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/Build.java
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r20/core/java/android/os/Build.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java
 rebuild: true
 device: true
 drafted: ai
@@ -179,7 +180,7 @@ The app process decides the other preloaded changes itself. `CompatibilityRules.
 
 <GoDeeper title="the log line of a change check">
 
-The page of the tools shows a logcat line with the tag `CompatibilityChangeReporter`[^test-debug-identify-logcat]. At `android-17.0.0_r1`, the tag of `ChangeReporter` is `CompatChangeReporter`[^changereporter-47]. The line has the form `Compat change id reported: <id>; UID <uid>; state: <state>`[^changereporter-227].
+The page of the tools shows a logcat line with the tag `CompatibilityChangeReporter`[^test-debug-identify-logcat]. Since Android 15, the tag of `ChangeReporter` is `CompatChangeReporter`[^changereporter-15-46][^changereporter-47]. The line has the form `Compat change id reported: <id>; UID <uid>; state: <state>`[^changereporter-227].
 
 The app process reports a check only for a loggable change, or if logs to statsd are on[^appcompat-122]. The Javadoc of `getLoggableChanges` describes the loggable changes: the changes that target the most recent SDK version and are not disabled[^compatconfig-222].
 
@@ -498,6 +499,7 @@ With no override, the targetSdk decides again.
 [^compatconfig-209]: CompatConfig.java, lines 209–214: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#209)
 [^compatibilityrules-195]: CompatibilityRules.java, lines 195–209: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/CompatibilityRules.java#195](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/CompatibilityRules.java#195)
 [^test-debug-identify-logcat]: Compatibility framework tools, "Identify enabled changes using logcat": [https://developer.android.com/guide/app-compatibility/test-debug#identify-logcat](https://developer.android.com/guide/app-compatibility/test-debug#identify-logcat)
+[^changereporter-15-46]: ChangeReporter.java at android-15.0.0_r1, line 46: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java#46](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java#46)
 [^changereporter-47]: ChangeReporter.java, line 47: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java#47](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java#47)
 [^changereporter-227]: ChangeReporter.java, lines 227–235: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java#227](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/ChangeReporter.java#227)
 [^appcompat-122]: AppCompatCallbacks.java, lines 122–129: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#122](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/AppCompatCallbacks.java#122)
