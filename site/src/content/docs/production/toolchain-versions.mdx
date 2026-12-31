@@ -70,6 +70,7 @@ sources:
   - https://github.com/gradle/gradle/blob/v9.8.2/platforms/core-runtime/wrapper-shared/src/main/java/org/gradle/wrapper/PathAssembler.java
   - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/lint/libs/lint-checks/src/main/java/com/android/tools/lint/checks/ApiDetector.kt
   - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-16.0.0_r1/core/java/android/os/Build.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java
 rebuild: true
 device: true
 drafted: ai
@@ -138,7 +139,7 @@ The `min()` is the fix for the flaw of the rebuild. On the device of the breakin
 
 `AndroidBuildClassifier.platformTargetSdk()` gives the platform target SDK. On a final build of Android, `Build.VERSION.CODENAME` is `REL`, and the value is `Build.VERSION.SDK_INT`. On other builds of Android, the value is `CUR_DEVELOPMENT`[^abc-32]. `CUR_DEVELOPMENT` is 10000[^build-597]. On a preview build, an app that targets the codename of the preview also gets the targetSdk `CUR_DEVELOPMENT`[^fpu-389]. Thus the clamp keeps the changes of the preview on for that app. During a preview, some changes use 10000 as their API level[^test-debug-identify-dev].
 
-Since Android 15, and in some later tags of Android 14 from `android-14.0.0_r29`, `CompatChange` has this clamp[^compatchange-14-251].
+Since Android 15, `CompatChange` has this clamp[^compatchange-15-251]. `android-14.0.0_r29` and some later tags of Android 14 also have the clamp[^compatchange-14-251].
 
 `SDK_INT` is the major SDK version of the device, from the property `ro.build.version.sdk`[^build-443]. `SDK_INT_FULL` adds the minor version. The Javadoc of `SDK_INT_FULL` says that minor releases have no changes gated by `targetSdkVersion`[^build-446]. Thus the major version is enough for the clamp.
 
@@ -469,6 +470,7 @@ With no override, the targetSdk decides again.
 [^abc-32]: AndroidBuildClassifier.java, lines 32–44: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/AndroidBuildClassifier.java#32](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/compat/AndroidBuildClassifier.java#32)
 [^build-597]: Build.java, line 597: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#597](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#597)
 [^fpu-389]: FrameworkParsingPackageUtils.java, lines 389–393: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/parsing/FrameworkParsingPackageUtils.java#389](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/parsing/FrameworkParsingPackageUtils.java#389)
+[^compatchange-15-251]: CompatChange.java at android-15.0.0_r1, lines 251–255: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#251](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#251)
 [^compatchange-14-251]: CompatChange.java at android-14.0.0_r29, lines 251–255: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r29/services/core/java/com/android/server/compat/CompatChange.java#251](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r29/services/core/java/com/android/server/compat/CompatChange.java#251)
 [^build-443]: Build.java, lines 431–444: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#431](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#431)
 [^build-446]: Build.java, lines 446–465: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#446](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Build.java#446)
