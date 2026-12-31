@@ -158,7 +158,7 @@ This is the second part of the fix for the flaw of the rebuild. The AOT code is 
 
 At install, the package manager asks ART Service to dexopt the package[^dexopthelper-345]. For a debuggable package or an incremental install, it sets the compiler filter `skip`[^dexopthelper-332][^dexopthelper-386][^dexopthelper-412]. ART Service also gives a debuggable app a safe-mode filter, because the runtime ignores the compiled code of a debuggable app[^dexopter-436]. Thus a debug build runs with no AOT code. Measure startup on a release build.
 
-Since Android 10, if an app targets Android 10 or higher, ART does not run dex2oat from the app process. ART accepts only OAT files that the system generated. ART does not AOT-compile code from custom class loaders, and it AOT-compiles secondary DEX files in the background[^android-10-oat][^android-10-aot]. Thus only the system compiles the code of an app.
+Since Android 10, if an app targets Android 10 or higher, ART does not run dex2oat from the app process. ART accepts only OAT files that the system generated. ART does not AOT-compile code from custom class loaders, and it AOT-compiles secondary DEX files in the background[^android-10-oat][^android-10-aot]. Thus for such an app, only the system AOT-compiles its code.
 
 Since Android 14, ART Service runs dexopt by default. In Android 14, the package manager uses ART Service only if the system property `dalvik.vm.useartservice` is true. The default value in the code is false, but the AOSP product config sets the property to true[^dexopthelper-14-930][^runtime-libart-14-179]. If the property is false, the package manager of Android 14 runs dexopt with its own code, not with ART Service[^dexopthelper-14-486].
 
