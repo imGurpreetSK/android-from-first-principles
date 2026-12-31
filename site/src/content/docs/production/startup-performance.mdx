@@ -148,11 +148,11 @@ ART Service keeps a reference profile for each APK. Dexopt merges the current pr
 
 profman does the merge. Without a forced merge, profman updates the reference profile only if the current profiles add enough new data. The minimum is 100 new methods or 50 new classes. For a large reference profile, a percentage of its size can set a higher minimum[^profile-assistant-25][^profile-assistant-93]. If the current profiles add less, profman does not update the reference profile, and it tells the caller to skip the compile[^profile-assistant-93]. With `--force-merge-and-analyze`, any new method or class is enough[^profile-assistant-83]. ART Service gives profman this option for a forced merge[^artd-1082].
 
-ART Service runs the reason `bg-dexopt` in a background job. The job is periodic, with an interval of 1 day. It runs only if the device charges, the battery is not low and the device is idle[^bgdexoptjob-75][^bgdexoptjob-183]. Thus an app with no profile at install follows this loop[^configure-how-art-works]:
+Background dexopt is a job of ART Service that runs the reason `bg-dexopt`[^bgdexoptjob-376]. The job is periodic, with an interval of 1 day. It runs only if the device charges, the battery is not low and the device is idle[^bgdexoptjob-75][^bgdexoptjob-183]. Thus an app with no profile at install follows this loop[^configure-how-art-works]:
 
 1. The first runs interpret code and JIT-compile it, and ART writes a local profile.
-2. When the device is idle and charges, a compilation daemon compiles the app again with the profile.
-3. The next runs use the new AOT code. ART updates the profile for the next run of the daemon.
+2. When the device is idle and charges, background dexopt compiles the app again with the profile.
+3. The next runs use the new AOT code. ART updates the profile for the next run of background dexopt.
 
 This is the second part of the fix for the flaw of the rebuild. The AOT code is in the odex file, so it outlives the process.
 
@@ -166,7 +166,7 @@ Since Android 16, ART has internal changes that can break code that depends on i
 
 ### Baseline Profiles help the first launch
 
-The daily job helps only after the app ran and the device was idle. A Baseline Profile helps from the first launch. You list the classes and methods of startup as rules in `baseline-prof.txt`. A rule flags a method with `H` (hot), `S` (startup) or `P` (post-startup). A line with only a class descriptor lists a class that startup uses[^bp-manual-syntax]. `BaselineProfileRule` of the Macrobenchmark library can generate the rules from a test[^bp-overview-example]. AGP compiles the rules into `assets/dexopt/baseline.prof` in the APK. Play ships the profile with the APK, and at install ART AOT-compiles the methods of the profile[^bp-overview-how]. Play also ships Cloud Profiles, which come from the real use of the app. A Cloud Profile takes several hours to days after an update to arrive[^bp-overview-cloud].
+Background dexopt helps only after the app ran and the device was idle. A Baseline Profile helps from the first launch. You list the classes and methods of startup as rules in `baseline-prof.txt`. A rule flags a method with `H` (hot), `S` (startup) or `P` (post-startup). A line with only a class descriptor lists a class that startup uses[^bp-manual-syntax]. `BaselineProfileRule` of the Macrobenchmark library can generate the rules from a test[^bp-overview-example]. AGP compiles the rules into `assets/dexopt/baseline.prof` in the APK. Play ships the profile with the APK, and at install ART AOT-compiles the methods of the profile[^bp-overview-how]. Play also ships Cloud Profiles, which come from the real use of the app. A Cloud Profile takes several hours to days after an update to arrive[^bp-overview-cloud].
 
 At install, the profile comes in a dex metadata (dm) file[^bp-manual-install-multiple]. A dm file has the path of its APK with the extension `.dm`[^dexmetadatahelper-91][^bp-manual-install-multiple-profgen].
 
@@ -395,6 +395,7 @@ This prompt follows an app that Play does not install. Its first launch runs wit
 [^profile-assistant-93]: profile_assistant.cc, lines 93–105: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/profman/profile_assistant.cc#93](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/profman/profile_assistant.cc#93)
 [^profile-assistant-83]: profile_assistant.cc, lines 83–91: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/profman/profile_assistant.cc#83](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/profman/profile_assistant.cc#83)
 [^artd-1082]: artd.cc, line 1082: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/artd/artd.cc#1082](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/artd/artd.cc#1082)
+[^bgdexoptjob-376]: BackgroundDexoptJob.java, line 376: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java#376](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java#376)
 [^bgdexoptjob-75]: BackgroundDexoptJob.java, line 75: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java#75](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java#75)
 [^bgdexoptjob-183]: BackgroundDexoptJob.java, lines 183–192: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java#183](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java#183)
 [^dexopthelper-345]: DexOptHelper.java, lines 345–358: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/DexOptHelper.java#345](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/DexOptHelper.java#345)
