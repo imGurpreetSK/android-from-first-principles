@@ -283,7 +283,7 @@ chmod +x trace_processor
 Count the slices of the app and the `bindApplication` slices in the first trace:
 
 ```sh
-./trace_processor query no-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name"
+./trace_processor query no-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name ORDER BY name"
 ```
 
 {/* Edit step: capture this output on the emulator of the checked stamp. */}
@@ -296,7 +296,7 @@ Count the slices of the app and the `bindApplication` slices in the first trace:
 Run the same query on the second trace:
 
 ```sh
-./trace_processor query with-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name"
+./trace_processor query with-app.pftrace "SELECT name, COUNT(*) AS n FROM slice WHERE name GLOB 'afp*' OR name = 'bindApplication' GROUP BY name ORDER BY name"
 ```
 
 {/* Edit step: capture this output on the emulator of the checked stamp. */}
@@ -331,7 +331,7 @@ Read the async section and the counter:
 
 ```sh
 ./trace_processor query with-app.pftrace "SELECT name, dur FROM slice WHERE name = 'afp.load'"
-./trace_processor query with-app.pftrace "SELECT ts, value FROM counter c JOIN process_counter_track t ON c.track_id = t.id WHERE t.name = 'afp.items'"
+./trace_processor query with-app.pftrace "SELECT ts, value FROM counter c JOIN process_counter_track t ON c.track_id = t.id WHERE t.name = 'afp.items' ORDER BY c.ts"
 ```
 
 {/* Edit step: capture this output on the emulator of the checked stamp. */}
