@@ -207,7 +207,7 @@ The default GC of LeakCanary is `GcTrigger.Default`[^gctrigger-18]. It calls `Ru
 
 Thus LeakCanary avoids the false report of the rebuild. It waits, so that a GC can run, and it polls its queue before it decides. Before a heap dump, it runs its own GC and counts again.
 
-Since Android 12, all apps: Back does not finish a launcher activity at the root of its task. The system moves the activity and its task to the background[^android12-back-press]. Thus Back does not destroy that activity, and a leak check at the destroy does not run for it. To test a leak check on such an activity, destroy the activity with a configuration change, as the device prompts of "Try it" do.
+Since Android 12, all apps: by default, Back does not finish a launcher activity at the root of its task. The system moves the activity and its task to the background[^android12-back-press]. Thus Back does not destroy that activity, and a leak check at the destroy does not run for it. To test a leak check on such an activity, destroy the activity with a configuration change, as the device prompts of "Try it" do.
 
 ### The heap dump shows the path
 
