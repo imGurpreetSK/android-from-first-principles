@@ -184,7 +184,7 @@ A non-system app cannot take a permission from another package. If a different p
 
 The platform also guards components with signature permissions. If a service sets `android:permission` to a platform signature permission, only the system can bind to the service. Autofill, print and accessibility services use this pattern[^permissions-md-components].
 
-Some permissions also give the app a Linux group. `platform.xml` maps `INTERNET` to the group `inet`[^platform-xml-59]. Each process that has the permission also runs with that group ID[^platform-xml-30]. `AID_INET` is 3003, and this group can create `AF_INET` and `AF_INET6` sockets[^aid-178]. `PermissionService.getGidsForUid` adds the GIDs of each granted permission to the global GIDs[^permissionservice-758]. The [networking chapter](/data-io/networking/) uses this permission. Prompt 2 of "Try it" shows the group of the flavor.
+Some permissions also give the app a Linux group. `platform.xml` maps `INTERNET` to the group `inet`[^platform-xml-59]. Each process that has the permission also runs with that group ID[^platform-xml-30]. `AID_INET` is 3003[^aid-178]. The comment of `AID_INET` says that this group can create `AF_INET` and `AF_INET6` sockets[^aid-178]. The Go deeper box "INTERNET in the kernel" shows the check that the netd eBPF program does when a process creates a socket. `PermissionService.getGidsForUid` adds the GIDs of each granted permission to the global GIDs[^permissionservice-758]. The [networking chapter](/data-io/networking/) uses this permission. Prompt 2 of "Try it" shows the group of the flavor.
 
 <GoDeeper title="INTERNET in the kernel">
 
