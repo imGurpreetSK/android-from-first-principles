@@ -207,6 +207,23 @@ For local tests, AGP includes a library with all public APIs of the Android fram
 
 </GoDeeper>
 
+## Mental model
+
+An instrumented test runs inside the app that it tests. `am instrument` asks AMS for a run. By default, AMS force-stops the app and starts a new process. `ActivityThread` loads the test APK and the app APK in one class loader and calls `Instrumentation.onCreate`. The instrumentation starts its own thread, `Instr: <class name>`, and the test code runs there. The test code sends work to the main thread with calls that block. Before an assertion, the test waits until the app is idle. A wait sees only the work that it knows. `waitForIdleSync` sees only the main queue. Espresso runs the main queue itself, and it also waits for the `AsyncTask` pools and the registered idling resources. Work that no wait sees makes a test flaky. At the end, `finish()` reports the results, and AMS force-stops the app.
+
+```mermaid
+flowchart TD
+  am["am instrument -w -r"] --> ams["AMS: check the signatures, force-stop the app, start a new process"]
+  ams --> bind["handleBindApplication: test APK and app APK in one class loader"]
+  bind --> create["Instrumentation.onCreate calls start()"]
+  create --> instr["Thread Instr: class name runs onStart()"]
+  instr --> wait{"Wait until idle"}
+  wait -->|waitForIdleSync| mainq["Main queue only"]
+  wait -->|Espresso| all["Main queue, AsyncTask pools and idling resources"]
+  mainq --> finish["finish(): AMS reports the results and force-stops the app"]
+  all --> finish
+```
+
 [^fundamentals-where]: Fundamentals of testing Android apps, "Instrumented versus local tests": [https://developer.android.com/training/testing/fundamentals#instrumented-vs-local](https://developer.android.com/training/testing/fundamentals#instrumented-vs-local)
 [^instrumented-tests]: Build instrumented tests: [https://developer.android.com/training/testing/instrumented-tests](https://developer.android.com/training/testing/instrumented-tests)
 [^stability]: Big test stability: [https://developer.android.com/training/testing/instrumented-tests/stability](https://developer.android.com/training/testing/instrumented-tests/stability)
