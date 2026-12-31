@@ -70,6 +70,29 @@ The signer also cannot stay the same for all time. A developer can need a key th
 
 This chapter builds an update check that uses one certificate as the identity of the app. It shows where that check breaks when the developer changes the key. Then it shows how the package manager uses the past signers of an APK, and how a pipeline signs, bundles and releases the app.
 
+## Build it naive
+
+The rebuild is an update check in plain Kotlin, in the module `samples/ci-cd`. It does not read APK files. Small stand-ins hold the facts that the check compares:
+
+<Snippet file="ci-cd/src/main/kotlin/NaiveUpdateCheck.kt" region="model" />
+
+- `Cert` stands in for a signing certificate. Two `Cert` objects with the same fingerprint are the same certificate.
+- `Apk` holds the package name, the `versionCode` and the signer of one APK.
+- `pastSigners` holds the old signers of the APK, oldest first. Each old signer has a set of flags. "Where it breaks" uses this list. `INSTALLED_DATA` has the value of the platform flag with the same name[^signingdetails-114].
+
+The check gets the installed app and the update. It allows the update only if the update has the signer of the installed app and a `versionCode` that is not lower:
+
+<Snippet file="ci-cd/src/main/kotlin/NaiveUpdateCheck.kt" region="check" />
+
+Four tests of the rebuild pass:
+
+- The check allows an update from the same signer with an equal or a higher `versionCode`.
+- The check refuses an update with a lower `versionCode`.
+- The check refuses an update that an unrelated key signs.
+- The check refuses an update whose old signer does not have the `INSTALLED_DATA` flag.
+
+For these inputs, the real package manager gives the same results. "The real thing" shows the code.
+
 [^apksigning]: App signing: [https://source.android.com/docs/security/features/apksigning](https://source.android.com/docs/security/features/apksigning)
 [^app-signing-considerations]: Sign your app, "Signing considerations": [https://developer.android.com/studio/publish/app-signing#considerations](https://developer.android.com/studio/publish/app-signing#considerations)
 [^versioning-settings]: Version your app, "Version settings": [https://developer.android.com/studio/publish/versioning#versioningsettings](https://developer.android.com/studio/publish/versioning#versioningsettings)
@@ -78,3 +101,4 @@ This chapter builds an update check that uses one certificate as the identity of
 [^validatesigningtask-126]: ValidateSigningTask.kt, line 126: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#126](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#126)
 [^app-signing-debug]: Sign your app, "Sign your debug build": [https://developer.android.com/studio/publish/app-signing#debug-mode](https://developer.android.com/studio/publish/app-signing#debug-mode)
 [^app-signing-upgrade]: Sign your app, "Upgrade your app signing key": [https://developer.android.com/studio/publish/app-signing#upgrade_key](https://developer.android.com/studio/publish/app-signing#upgrade_key)
+[^signingdetails-114]: SigningDetails.java, lines 114–115: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#114](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#114)
