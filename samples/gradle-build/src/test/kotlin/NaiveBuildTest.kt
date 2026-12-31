@@ -55,6 +55,20 @@ class NaiveBuildTest {
         assertEquals("DEBUG = true", fs.text("BuildConfig.java"))
     }
     // endregion
+
+    // region handEdit
+    @Test
+    fun naiveBuild_keepsHandEditedOutput() {
+        fs.write("Main.kt", "v1")
+        build.run(tasks(), "dex")
+
+        // The edit gives classes.dex a newer mtime than Main.class, so NaiveBuild skips dex.
+        fs.write("classes.dex", "edited by hand")
+
+        assertEquals(emptyList<String>(), build.run(tasks(), "dex"))
+        assertEquals("edited by hand", fs.text("classes.dex"))
+    }
+    // endregion
 }
 
 // region tasks
