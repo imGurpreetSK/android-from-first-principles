@@ -114,6 +114,16 @@ The two normal tests pass. The first test uses the change of the device prompts:
 
 Since Android 11, `system_server` decides each targetSdk-gated change in `CompatChange.isEnabled`. The Android 11 rule compares only the targetSdk of the app with the change: `app.targetSdkVersion > getEnableAfterTargetSdk()`[^compatchange-11-141]. `enableAfterTargetSdk` is one less than the lowest level of the change. For example, a change for targetSdk 33 or higher has `enableAfterTargetSdk=32`[^test-debug-identify-adb]. Thus the Android 11 rule is the rule of the rebuild.
 
+## Where it breaks
+
+The breaking test puts a change of level 38 on a device whose platform SDK is 37. The app targets 38:
+
+<Snippet file="toolchain-versions/src/test/kotlin/NaiveCompatGateTest.kt" region="flaw" />
+
+The gate returns true, so the test passes, and the flaw occurs. The change is on, but the platform of the device is older than the change.
+
+The device can have such a change. In `system_server`, `CompatConfig` also loads the change configs of each active APEX into its table of changes[^compatconfig-137]. The app can also target a level that is newer than the device, because the app runs on each level down to its `minSdk`[^uses-sdk]. The real code names this case in a comment: a change "gated by a platform version newer than the one currently installed on the device". For such a change, the comment tells the code to disregard the targetSdk of the app[^compatchange-253]. The naive gate does the opposite. It reads only the targetSdk.
+
 [^wrapper-doc]: Gradle Wrapper: [https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html](https://docs.gradle.org/9.8.2/userguide/gradle_wrapper.html)
 [^about-agp]: About Android Gradle plugin: [https://developer.android.com/build/releases/about-agp](https://developer.android.com/build/releases/about-agp)
 [^kgp-apply]: Configure a Gradle project, "Apply the plugin": [https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
@@ -128,3 +138,5 @@ Since Android 11, `system_server` decides each targetSdk-gated change in `Compat
 [^android-14-uuid]: Android 14 behavior changes for apps that target Android 14, "OpenJDK 17 updates": [https://developer.android.com/about/versions/14/behavior-changes-14#core-libraries](https://developer.android.com/about/versions/14/behavior-changes-14#core-libraries)
 [^compatchange-11-141]: CompatChange.java at android-11.0.0_r1, lines 141–152: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#141](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#141)
 [^test-debug-identify-adb]: Compatibility framework tools, "Identify enabled changes using ADB": [https://developer.android.com/guide/app-compatibility/test-debug#identify-adb](https://developer.android.com/guide/app-compatibility/test-debug#identify-adb)
+[^compatconfig-137]: CompatConfig.java, lines 137–141: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#137](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatConfig.java#137)
+[^compatchange-253]: CompatChange.java, lines 253–256: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#253](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/compat/CompatChange.java#253)
