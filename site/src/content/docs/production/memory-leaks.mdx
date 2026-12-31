@@ -131,6 +131,24 @@ A test gives the watcher a real leak. A root, the stand-in for a static field, k
 
 The tests of `FakeHeap` show that `gc()` keeps the objects that the roots reach, frees a cycle that no root reaches, and puts a cleared reference in its queue only one time.
 
+## Where it breaks
+
+The watcher checks before a GC runs. ART frees unreachable objects in a GC[^memory-overview-gc]. A weak reference to an unreachable object still returns the object until a GC clears the reference[^reference-processor-236]. Thus the watcher reports a leak that does not exist. The breaking test shows this flaw with a configuration change:
+
+<Snippet file="memory-leaks/src/test/kotlin/NaiveLeakWatcherTest.kt" region="flaw" />
+
+While `A1` runs, a root keeps it, as `mActivities` keeps an activity while it runs. The configuration change destroys `A1` and creates `A2`. Then nothing keeps `A1`. The watcher reports `A1` as a leak. Then `heap.gc()` frees `A1`, so the report was false. The test passes, so the flaw occurs. On a device, the same watcher reports the old activity of each configuration change, if no GC runs between the destroy and the check.
+
+The platform has the same flaw in its instance count. The native method that counts the instances of a class visits each object on the heap, and runs no GC first[^heap-2262]. Its comment says: "Caller's responsibility to do GC if desired."[^vmdebug-303] Thus the count includes unreachable objects. The public API `Debug.getInstanceCount`[^debug-getinstancecount] calls this count[^debug-2328]. Its doc says that the method helps to find object leaks. The doc also says that the caller must run a GC first if the caller does not want to count unreachable objects[^debug-getinstancecount].
+
+<GoDeeper title="how a cleared reference gets to its queue">
+
+In a GC, ART marks each object that the GC roots reach. A referent that ART did not mark is white. ART clears each soft and weak reference whose referent is white, and collects the cleared references in a list[^reference-processor-236]. Then a task passes the list to the static method `ReferenceQueue.add`[^reference-processor-364][^reference-processor-380]. `add` appends the list to the static pending list `ReferenceQueue.unenqueued`, and wakes the threads that wait for it[^referencequeue-281].
+
+The `ReferenceQueueDaemon` thread waits for the pending list and takes it. Then it calls `ReferenceQueue.enqueuePending`[^daemons-245]. `enqueuePending` puts each reference in its own queue[^referencequeue-231]. `poll()` returns a reference from the queue at once, or null[^referencequeue-162]. Thus a cleared reference gets to its queue some time after the GC, on another thread.
+
+</GoDeeper>
+
 [^memory-overview-gc]: Overview of memory management, "Garbage collection": [https://developer.android.com/topic/performance/memory-overview#gc](https://developer.android.com/topic/performance/memory-overview#gc)
 [^memory-overview]: Overview of memory management: [https://developer.android.com/topic/performance/memory-overview](https://developer.android.com/topic/performance/memory-overview)
 [^package-info-105]: package-info.java, lines 105–108: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105)
@@ -165,3 +183,14 @@ The tests of `FakeHeap` show that `gc()` keeps the objects that the roots reach,
 [^heap-dump-find]: Capture a heap dump, "Find memory leaks": [https://developer.android.com/studio/profile/capture-heap-dump#find-memory-leaks](https://developer.android.com/studio/profile/capture-heap-dump#find-memory-leaks)
 [^manage-release]: Manage your app's memory, "Release memory in response to events": [https://developer.android.com/topic/performance/memory/manage-app-memory#release](https://developer.android.com/topic/performance/memory/manage-app-memory#release)
 [^package-info-63]: package-info.java, lines 63–73: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#63](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#63)
+[^reference-processor-236]: reference_processor.cc, lines 236–239: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/reference_processor.cc#236](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/reference_processor.cc#236)
+[^heap-2262]: heap.cc, lines 2262–2273: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#2262](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/heap.cc#2262)
+[^vmdebug-303]: dalvik_system_VMDebug.cc, lines 303–318: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMDebug.cc#303](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/native/dalvik_system_VMDebug.cc#303)
+[^debug-getinstancecount]: Debug, "getInstanceCount": [https://developer.android.com/reference/android/os/Debug#getInstanceCount(java.lang.Class)](https://developer.android.com/reference/android/os/Debug#getInstanceCount(java.lang.Class))
+[^debug-2328]: Debug.java, lines 2328–2330: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Debug.java#2328](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Debug.java#2328)
+[^reference-processor-364]: reference_processor.cc, lines 364–374: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/reference_processor.cc#364](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/reference_processor.cc#364)
+[^reference-processor-380]: reference_processor.cc, lines 380–406: [https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/reference_processor.cc#380](https://android.googlesource.com/platform/art/+/refs/tags/android-17.0.0_r1/runtime/gc/reference_processor.cc#380)
+[^referencequeue-281]: ReferenceQueue.java, lines 281–308: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#281](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#281)
+[^daemons-245]: Daemons.java, lines 245–280: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/libart/src/main/java/java/lang/Daemons.java#245](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/libart/src/main/java/java/lang/Daemons.java#245)
+[^referencequeue-231]: ReferenceQueue.java, lines 231–279: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#231](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#231)
+[^referencequeue-162]: ReferenceQueue.java, lines 162–174: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#162](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/ReferenceQueue.java#162)
