@@ -64,7 +64,7 @@ A CI/CD pipeline builds an app on a build server, signs it and sends it to the u
 
 A developer can make the signing certificate with no help or permission from another party. Android does no CA verification of app certificates, so an app can have a self-signed certificate[^apksigning]. If an app does not use Play App Signing and you lose its signing key, you cannot update the app[^app-signing-play].
 
-A pipeline can break the first fact with no error at build time. The release build of the launch app uses the debug key. If the default debug keystore does not exist on a CI machine, AGP makes a new one[^validatesigningtask-90][^validatesigningtask-126]. Then each new CI machine signs the app with its own debug keystore. Also, most app stores, Google Play included, do not accept an app that a debug certificate signs[^app-signing-debug].
+A pipeline can break the first fact with no error at build time. The release build of the launch app uses the debug key. If the default debug keystore does not exist on a CI machine, AGP makes a new one[^validatesigningtask-90][^validatesigningtask-126]. Then each new CI machine signs the app with its own debug keystore. Also, most app stores, for example Google Play, do not accept an app that a debug certificate signs[^app-signing-debug].
 
 Sometimes a developer wants to change the signing key. A developer can need a key that is cryptographically stronger, or the key can become compromised[^app-signing-upgrade]. After the change, the users must still get the updates and keep their data.
 
