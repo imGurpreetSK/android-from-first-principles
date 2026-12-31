@@ -211,7 +211,7 @@ The package manager checks the APKs of one install session together. The first A
 
 With Play App Signing, the developer keeps the upload key and signs the bundle with it for the upload. Google signs the APKs for the devices with the app signing key[^app-signing-play]. If you lose the upload key or it becomes compromised, Google can reset it[^play-app-signing]. The app signing key stays the same, so you can continue to upload updates of the original app[^app-signing-play].
 
-Google Play can also upgrade the app signing key. The new key signs installs and updates on Android 13 and higher, and the older key signs the updates on earlier versions[^app-signing-upgrade]. New apps get quantum-ready hybrid signing, which devices on Android 17 or higher verify with v3.2. After a key upgrade, Android 17 and higher enforce the hybrid key, and Android 13 to 16 enforce the newest classical key (v3.1). Android 7 to 12 do not enforce the upgraded key[^play-app-signing].
+Google Play can also upgrade the app signing key[^app-signing-upgrade]. New apps get quantum-ready hybrid signing, which devices on Android 17 or higher verify with v3.2. After a key upgrade, Android 17 and higher enforce the hybrid key, and Android 13 to 16 enforce the newest classical key (v3.1). On Android 7 to 12, the platform itself does not enforce the upgraded key[^play-app-signing].
 
 A release goes to a track: internal testing, closed testing, open testing or production. After you publish an app on an open track, you cannot change its signing key[^play-release]. An update can roll out to a percentage of users, but a first release cannot[^play-release-rollout].
 
