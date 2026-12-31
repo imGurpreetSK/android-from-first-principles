@@ -1,0 +1,54 @@
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class NaiveBuildTest {
+    private val fs = FakeFileSystem()
+    private val build = NaiveBuild(fs)
+
+    @Test
+    fun run_runsTasksInDependencyOrder() {
+        fs.write("Main.kt", "v1")
+        assertEquals(listOf("generateBuildConfig", "compile", "dex"), build.run(tasks(), "dex"))
+    }
+
+    @Test
+    fun run_runsCompileAndDexAgain_whenSourceGetsNewContentAndNewerMtime() {
+        fs.write("Main.kt", "v1")
+        build.run(tasks(), "dex")
+        fs.write("Main.kt", "v2")
+        assertEquals(listOf("compile", "dex"), build.run(tasks(), "dex"))
+    }
+
+    @Test
+    fun run_skipsEachTask_whenNothingChanges() {
+        fs.write("Main.kt", "v1")
+        build.run(tasks(), "dex")
+        assertEquals(emptyList<String>(), build.run(tasks(), "dex"))
+    }
+}
+
+// region tasks
+// A small build. generateBuildConfig writes BuildConfig.java from the debuggable parameter.
+// compile turns Main.kt and BuildConfig.java into Main.class. dex turns Main.class into classes.dex.
+// The list is not in run order, so NaiveBuild must sort it.
+private fun tasks(debuggable: Boolean = true) = listOf(
+    Task("dex", inputs = listOf("Main.class"), outputs = listOf("classes.dex"), dependsOn = listOf("compile")) { fs, _ ->
+        fs.write("classes.dex", "dex(${fs.text("Main.class")})")
+    },
+    Task(
+        "compile",
+        inputs = listOf("Main.kt", "BuildConfig.java"),
+        outputs = listOf("Main.class"),
+        dependsOn = listOf("generateBuildConfig"),
+    ) { fs, _ ->
+        fs.write("Main.class", "class(${fs.text("Main.kt")}, ${fs.text("BuildConfig.java")})")
+    },
+    Task("generateBuildConfig", outputs = listOf("BuildConfig.java"), parameters = mapOf("debuggable" to debuggable)) { fs, parameters ->
+        fs.write("BuildConfig.java", "DEBUG = ${parameters["debuggable"]}")
+    },
+)
+// endregion
+
+private fun FakeFileSystem.write(path: String, text: String) = write(path, text.toByteArray())
+
+private fun FakeFileSystem.text(path: String) = get(path)!!.bytes.decodeToString()
