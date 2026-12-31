@@ -273,7 +273,7 @@ After 10 s, copy the second trace:
 adb pull /data/misc/perfetto-traces/with-app.pftrace
 ```
 
-On your computer, download the trace processor wrapper of the release tag `v60.0`:
+On your computer, download the trace processor wrapper of the release tag `v60.0`. The wrapper needs Python 3[^trace-processor-download]:
 
 ```sh
 curl -LO https://raw.githubusercontent.com/google/perfetto/v60.0/tools/trace_processor
