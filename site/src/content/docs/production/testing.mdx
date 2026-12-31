@@ -233,7 +233,7 @@ Give the rebuild a stand-in for an idling resource, as a `CountingIdlingResource
 1. Add a class `BusyCounter` that keeps a count of active jobs.
 2. In `GreetingScreen.click`, add 1 to the count before the submit of the job. At the end of the job, after the post of "Hello", take 1 away from the count.
 3. Give `NaiveIdleWaiter` the worker and the counter. Make `waitForIdle` loop while the count is not zero or the looper has a due message. In each pass, run the next due message. If no message is due, run the next job of the worker.
-4. In the `setup` region of `NaiveIdleWaiterTest`, make the counter, and give it to the screen and to the waiter.
+4. In the `setup` region of `NaiveIdleWaiterTest`, make the counter. Give the counter to the screen. Give the worker and the counter to the waiter.
 
 From the repo root, run the tests of the rebuild:
 
