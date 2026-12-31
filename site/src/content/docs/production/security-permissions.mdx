@@ -270,7 +270,7 @@ Permissions also guard the components of an app. `ActivityManager.checkComponent
 
 1. The root and system UIDs pass[^activitymanager-5486].
 2. An isolated process fails.
-3. The UID that owns the component passes.
+3. A UID with the app ID of the owner passes, in each user[^userhandle-221].
 4. If the component is not exported, each other caller fails.
 5. If the component needs no permission, the call passes.
 6. Otherwise, the permission manager decides with `checkUidPermission`.
@@ -601,6 +601,7 @@ A call from the root UID (0) passes `checkComponentPermission` for each componen
 [^android-16-local-network]: Android 16 behavior changes for apps that target Android 16, "Local Network Permission": [https://developer.android.com/about/versions/16/behavior-changes-16#local-network-permission](https://developer.android.com/about/versions/16/behavior-changes-16#local-network-permission)
 [^android-17-local-network]: Android 17 behavior changes for apps that target Android 17, "Local network permission required for apps targeting Android 17": [https://developer.android.com/about/versions/17/behavior-changes-17#local-network-protection-permission](https://developer.android.com/about/versions/17/behavior-changes-17#local-network-protection-permission)
 [^activitymanager-5486]: ActivityManager.java, lines 5486–5489: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityManager.java#5486](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityManager.java#5486)
+[^userhandle-221]: UserHandle.java, lines 221–223: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/UserHandle.java#221](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/UserHandle.java#221)
 [^ats-1209]: ActivityTaskSupervisor.java, lines 1209–1223: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java#1209](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java#1209)
 [^manifest-start-any]: core/res/AndroidManifest.xml, lines 4875–4879: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/res/AndroidManifest.xml#4875](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/res/AndroidManifest.xml#4875)
 [^ats-1224]: ActivityTaskSupervisor.java, lines 1224–1225: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java#1224](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java#1224)
