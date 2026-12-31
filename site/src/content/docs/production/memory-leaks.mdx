@@ -56,7 +56,7 @@ import GoDeeper from '../../../components/GoDeeper.astro';
 
 ## The problem
 
-ART manages the memory of an app. It keeps track of each allocation. A garbage collection (GC) finds the objects that the program cannot use in the future, and frees their memory. The app does not control when a GC runs[^memory-overview-gc]. The app cannot free an object itself. To free memory, the app must drop its references to the objects[^memory-overview].
+ART manages the memory of an app. It keeps track of each allocation. A garbage collection (GC) finds the objects that the program cannot use in the future, and frees their memory. Usually, the app does not control when a GC runs[^memory-overview-gc]. The app cannot free an object itself. To free memory, the app must drop its references to the objects[^memory-overview].
 
 The reachability of an object decides if ART can free it:
 
@@ -109,7 +109,7 @@ A leak check must answer one question after the destroy: did ART free the activi
 
 ## Build it naive
 
-The rebuild is a leak watcher in plain Kotlin, in the module `samples/memory-leaks`. The app does not control when a real GC runs[^memory-overview-gc], so a test cannot control it either. Thus the rebuild uses a stand-in heap, `FakeHeap`. Only a call to `gc()` frees objects, so the test decides when a GC runs.
+The rebuild is a leak watcher in plain Kotlin, in the module `samples/memory-leaks`. Usually, the app does not control when a real GC runs[^memory-overview-gc]. Thus the rebuild uses a stand-in heap, `FakeHeap`. Only a call to `gc()` frees objects, so the test decides when a GC runs.
 
 `FakeHeap` has a set of roots and a map of strong references. A root stands in for a static field or a local variable of a thread. `gc()` marks each object that a path of strong references from a root reaches. It frees each object that it did not mark, also a cycle of objects that no root reaches. Then it clears each weak reference to a freed object, and puts the reference in its queue:
 
@@ -229,7 +229,7 @@ Shark finds the shortest path from a GC root to each leaked object[^pathfinder-2
 
 ## Mental model
 
-A leak is a path of strong references from a GC root to an object that the app no longer needs. ART frees unreachable objects in a GC, and the app does not control when a GC runs. Thus a leak check after the destroy must let a GC run first. Until a GC clears it, a weak reference to an unreachable activity still returns the activity. After the GC, the `ReferenceQueueDaemon` thread puts the cleared reference in its queue. The naive watcher checks at once, so it reports the old activity of each configuration change as a leak. StrictMode counts, runs a GC and counts again. `dumpsys meminfo` runs a GC before it counts. LeakCanary waits 5 seconds, polls its queue, runs a GC and counts again. Then it dumps the heap, and Shark finds the path from the GC root to the leaked object.
+A leak is a path of strong references from a GC root to an object that the app no longer needs. ART frees unreachable objects in a GC, and usually the app does not control when a GC runs. Thus a leak check after the destroy must let a GC run first. Until a GC clears it, a weak reference to an unreachable activity still returns the activity. After the GC, the `ReferenceQueueDaemon` thread puts the cleared reference in its queue. The naive watcher checks at once, so it reports the old activity of each configuration change as a leak. StrictMode counts, runs a GC and counts again. `dumpsys meminfo` runs a GC before it counts. LeakCanary waits 5 seconds, polls its queue, runs a GC and counts again. Then it dumps the heap, and Shark finds the path from the GC root to the leaked object.
 
 ```mermaid
 flowchart LR
