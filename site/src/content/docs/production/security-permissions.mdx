@@ -115,7 +115,7 @@ The tests install two apps. `com.example.dialer` requests `READ_CONTACTS`, and t
 
 <Snippet file="security-permissions/src/test/kotlin/NaiveContactsServiceTest.kt" region="setup" />
 
-Four tests check normal calls. The manager grants a normal permission at install, and it grants a dangerous permission only after `userGrants`. The dialer gets the contacts. If the evil app names its own package, it gets a `SecurityException`.
+Four tests check the expected behavior. The manager grants a normal permission at install, and it grants a dangerous permission only after `userGrants`. The dialer gets the contacts. If the evil app names its own package, it gets a `SecurityException`.
 
 ## Where it breaks
 
@@ -222,7 +222,7 @@ On the platform side, `Activity.requestPermissions` allows one request at a time
 
 Thus the dialog is an activity of a different app, the permission controller. The permission controller returns its result as an activity result. `Activity` reads the grant results from it and calls `onRequestPermissionsResult`[^activity-9753][^activity-9891]. `ComponentActivity.onRequestPermissionsResult` puts the grant results in a new intent for its `ActivityResultRegistry`[^componentactivity-807]. `RequestPermission.parseResult` reads them from that intent[^contracts-217].
 
-The grant itself has a permission check. `PermissionService.grantRuntimePermission` enforces `GRANT_RUNTIME_PERMISSIONS` on the caller, and `revokeRuntimePermission` enforces `REVOKE_RUNTIME_PERMISSIONS`[^permissionservice-841]. Both permissions have the protection level `signature|installer|verifier`[^manifest-grant]. Thus a normal app cannot grant a runtime permission to itself. The shell package requests both permissions[^shell-220], so `pm grant` and `pm revoke` work from adb.
+The grant itself has a permission check. `PermissionService.grantRuntimePermission` enforces `GRANT_RUNTIME_PERMISSIONS` on the caller, and `revokeRuntimePermission` enforces `REVOKE_RUNTIME_PERMISSIONS`[^permissionservice-841]. Both permissions have the protection level `signature|installer|verifier`[^manifest-grant]. Thus an app cannot grant a runtime permission to itself, unless it passes the signer check or a protection flag of these permissions matches the app[^policy-1135]. The shell package requests both permissions[^shell-220], so `pm grant` and `pm revoke` work from adb.
 
 The dialog shows permission groups. If the app already has one permission of a group and requests a second permission of that group, the system grants the second permission with no dialog[^permissions-md-grouping]. The platform manifest gives `CAMERA` the group `UNDEFINED`[^manifest-camera]. The PermissionController app maps each dangerous platform permission to its group, for example `CAMERA` to `CAMERA`[^permissionmapping-63][^permissionmapping-202]. Groups can change, so do not assume that two permissions share a group[^perm-overview-groups].
 
