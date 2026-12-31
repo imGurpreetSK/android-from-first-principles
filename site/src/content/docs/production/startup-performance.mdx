@@ -92,7 +92,7 @@ The counters and the JIT code cache are fields of `NaiveProcess`. Each cold star
 
 In each cold start, the interpreter runs the first 2 calls of each method, 10 calls in total. The third call of each method runs compiled code, 5 calls in total. The second cold start gives the same counts as the first. The test passes, so the flaw occurs: the runtime learns nothing in one cold start that helps the next.
 
-ART has the same problem with its JIT data. ART keeps the hotness count of a method in `hotness_count_`, a 16-bit field of its `ArtMethod` object[^art-method-1155]. The JIT also compiles in memory[^bp-overview-benefits]. Without a profile, the first runs after an install or an update interpret code and JIT-compile it[^configure-how-art-works][^bp-overview-benefits].
+ART has the same problem. Its hotness counts and its JIT code are in the memory of the process[^art-method-1155][^bp-overview-benefits].
 
 ## The real thing
 
