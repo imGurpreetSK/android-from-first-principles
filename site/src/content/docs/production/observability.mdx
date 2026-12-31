@@ -87,6 +87,16 @@ A test crashes process 1. Then it starts process 2 with the same disk. Process 2
 
 A second test makes sure that the handler of the reporter calls the old handler with the same exception.
 
+## Where it breaks
+
+The reporter runs inside the process that it watches. It writes a record only if the process runs its handler. The breaking test installs the reporter in process 1, and then kills process 1:
+
+<Snippet file="observability/src/test/kotlin/NaiveCrashReporterTest.kt" region="breaking" />
+
+The test passes, so the flaw occurs. Process 1 died, but process 2 finds no record. For the reporter, the death did not occur.
+
+Android kills app processes in this way. The documentation of `Activity` says that, after a killable lifecycle method returns, the system can kill the process "at any time without another line of its code being executed"[^activity-465]. The [process-death chapter](/state-survival/process-death/) shows that lmkd kills a process with `SIGKILL` when memory is low. After a silent ANR, `system_server` kills the process of the app[^perrstate-779]. A reporter inside the process cannot write a record of such a death. "The real thing" shows the fix of the platform: `system_server` writes a record of each death, outside the app process.
+
 [^crash]: Crashes: [https://developer.android.com/topic/performance/issues/crash](https://developer.android.com/topic/performance/issues/crash)
 [^vitals]: Android vitals: [https://developer.android.com/google/play/vitals](https://developer.android.com/google/play/vitals)
 [^vitals-thresholds]: Android vitals, "What are the bad behavior thresholds?": [https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds](https://developer.android.com/google/play/vitals#what_are_the_bad_behavior_thresholds)
@@ -94,3 +104,5 @@ A second test makes sure that the handler of the reporter calls the old handler 
 [^thread-3240]: Thread.java, lines 3240–3282: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/Thread.java#3240](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/Thread.java#3240)
 [^runtimeinit-237]: RuntimeInit.java, lines 237–243: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#237](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#237)
 [^runtimeinit-149]: RuntimeInit.java, lines 149–185: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#149](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/os/RuntimeInit.java#149)
+[^activity-465]: Activity.java, lines 465–468: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#465](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/Activity.java#465)
+[^perrstate-779]: ProcessErrorStateRecord.java, lines 779–791: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessErrorStateRecord.java#779](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/am/ProcessErrorStateRecord.java#779)
