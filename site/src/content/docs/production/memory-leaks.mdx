@@ -241,6 +241,128 @@ flowchart LR
   dump --> trace["Path from a GC root: the leak trace"]
 ```
 
+## Try it
+
+### 1. Fix the rebuild
+
+Change `NaiveLeakWatcher.watch()` so that it calls `heap.gc()` before it decides. Then poll the queue until `poll()` returns null. Report a leak only if the reference of the activity did not come out of the queue. `ObjectWatcher` of LeakCanary polls its queue in the same way before it decides[^objectwatcher-193]. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :memory-leaks:test
+```
+
+The breaking test fails, because the flaw is gone. The other tests pass. The watcher still reports the activity that a static field keeps. The Gradle output includes these lines:
+
+```
+NaiveLeakWatcherTest > naiveWatcher_reportsLeak_whenNoGcRanAfterDestroy() FAILED
+    org.opentest4j.AssertionFailedError at NaiveLeakWatcherTest.kt:31
+
+5 tests completed, 1 failed
+```
+
+### 2. Count the activities on the heap
+
+Start an emulator with the system image of the checked stamp. From the repo root, install the launch app and its `memoryLeaks` flavor:
+
+```sh
+samples/gradlew -p samples :launch-app:installLaunchPathRelease :launch-app:installMemoryLeaksRelease
+```
+
+The `memoryLeaks` flavor has one activity, `LeakActivity`. In `onCreate`, it adds itself to a static list. It also registers a `BroadcastReceiver` and never unregisters it. Before the first activity starts, the `Application` of the flavor sets a StrictMode `VmPolicy` with `detectActivityLeaks()`, `detectLeakedRegistrationObjects()` and `penaltyLog()`. The `launchPath` app is the control: nothing keeps its old activities.
+
+Clear the log, and set the UI mode to day:
+
+```sh
+adb logcat -c
+adb shell cmd uimode night no
+```
+
+Start the `launchPath` app:
+
+```sh
+adb shell am start -S -W -n io.github.imgurpreetsk.afp.launchapp/.MainActivity
+```
+
+While the app is in the foreground, make three configuration changes. After each command, wait two seconds:
+
+```sh
+adb shell cmd uimode night yes
+adb shell cmd uimode night no
+adb shell cmd uimode night yes
+```
+
+Each change destroys the activity and creates it again. Keep the app in the foreground. At a configuration change, the system skips the configuration check of an activity in the state `STOPPING` or `STOPPED`, and of an activity that is not visible[^activityrecord-8564].
+
+Read the memory information of the app:
+
+```sh
+adb shell dumpsys meminfo io.github.imgurpreetsk.afp.launchapp
+```
+
+The output has many sections. Read the Objects section:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+ Objects
+               Views:        …         ViewRootImpl:        …
+         AppContexts:        …           Activities:        1
+```
+
+The `Activities` count is 1. `dumpMemInfo` runs a GC before it counts, so the GC freed the three destroyed `MainActivity` objects[^activitythread-1863].
+
+Do the same steps for the `memoryLeaks` app. Set the UI mode to day, and start the app:
+
+```sh
+adb shell cmd uimode night no
+adb shell am start -S -W -n io.github.imgurpreetsk.afp.launchapp.memoryLeaks/io.github.imgurpreetsk.afp.launchapp.LeakActivity
+```
+
+While the app is in the foreground, make the same three configuration changes, with two seconds between them. Then read the memory information:
+
+```sh
+adb shell dumpsys meminfo io.github.imgurpreetsk.afp.launchapp.memoryLeaks
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+ Objects
+               Views:        …         ViewRootImpl:        …
+         AppContexts:        …           Activities:        4
+```
+
+The `Activities` count is 4: the activity in the foreground and the three destroyed activities. The static list keeps each `LeakActivity`, so the GC does not free them. The `Views` count is also higher than for `launchPath`. Each leaked activity keeps its `PhoneWindow`, and the `PhoneWindow` keeps the decor view and its view tree[^activity-9232][^phonewindow-229]. A UI mode change does not preserve the window at the relaunch. The system preserves the window only if the change has no part other than the screen size, the smallest screen size, the orientation and the screen layout, and the display rotation and the maximum bounds do not change[^activityrecord-8672].
+
+### 3. Read the leak logs
+
+After prompt 2, read the log lines of the two platform checks:
+
+```sh
+adb logcat -d -s ActivityThread:E StrictMode:D
+```
+
+The output can also have lines of other processes. Read only the lines that name `LeakActivity`, and the StrictMode lines that come with them:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+… E ActivityThread: Activity io.github.imgurpreetsk.afp.launchapp.LeakActivity has leaked IntentReceiver io.github.imgurpreetsk.afp.launchapp.LeakActivity$TickReceiver@… that was originally registered here. Are you missing a call to unregisterReceiver()?
+… E ActivityThread: android.app.IntentReceiverLeaked: Activity io.github.imgurpreetsk.afp.launchapp.LeakActivity has leaked IntentReceiver io.github.imgurpreetsk.afp.launchapp.LeakActivity$TickReceiver@… that was originally registered here. Are you missing a call to unregisterReceiver()?
+… E ActivityThread: 	at …
+… E ActivityThread: 	at io.github.imgurpreetsk.afp.launchapp.LeakActivity.onCreate(LeakActivity.java:…)
+…
+… D StrictMode: StrictMode policy violation: android.os.strictmode.IntentReceiverLeakedViolation
+… D StrictMode: 	at …
+…
+… D StrictMode: StrictMode policy violation: android.os.strictmode.InstanceCountViolation: class io.github.imgurpreetsk.afp.launchapp.LeakActivity; instances=3; limit=2
+… D StrictMode: 	at android.os.StrictMode.setClassInstanceLimit(StrictMode.java:1)
+```
+
+- The `E ActivityThread` lines come from the final cleanup of each destroyed activity. `LoadedApk` logs the leaked receiver with the stack of the registration, and unregisters the receiver[^loadedapk-1747]. This log does not need StrictMode.
+- The `IntentReceiverLeakedViolation` line comes from the same cleanup, because the policy has `detectLeakedRegistrationObjects()`[^loadedapk-1747][^strictmode-2526].
+- The `InstanceCountViolation` line comes at the third recreation. A relaunch destroys the old activity before it launches the new one[^activitythread-6949][^activitythread-6974]. At the first two destroys, the tracker count is not above the limit, so StrictMode runs no GC. At the third destroy, the tracker count is above the limit. StrictMode runs the GC and counts the instances on the heap. The static list keeps three `LeakActivity` objects, and the limit is 2, so StrictMode reports the violation[^strictmode-3164][^strictmode-3188][^instancecountviolation-27].
+
 [^memory-overview-gc]: Overview of memory management, "Garbage collection": [https://developer.android.com/topic/performance/memory-overview#gc](https://developer.android.com/topic/performance/memory-overview#gc)
 [^memory-overview]: Overview of memory management: [https://developer.android.com/topic/performance/memory-overview](https://developer.android.com/topic/performance/memory-overview)
 [^package-info-105]: package-info.java, lines 105–108: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/lang/ref/package-info.java#105)
@@ -342,3 +464,8 @@ flowchart LR
 [^pathfinder-22]: PathFinder.kt, lines 22–28: [https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L22-L28](https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L22-L28)
 [^pathfinder-145]: PathFinder.kt, lines 145–172: [https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L145-L172](https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L145-L172)
 [^pathfinder-179]: PathFinder.kt, lines 179–190: [https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L179-L190](https://github.com/square/leakcanary/blob/v2.14/shark/src/main/java/shark/internal/PathFinder.kt#L179-L190)
+[^activityrecord-8564]: ActivityRecord.java, lines 8564–8567: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityRecord.java#8564](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityRecord.java#8564)
+[^activityrecord-8672]: ActivityRecord.java, lines 8672–8681: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityRecord.java#8672](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/wm/ActivityRecord.java#8672)
+[^strictmode-2526]: StrictMode.java, lines 2526–2527: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2526](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/StrictMode.java#2526)
+[^activitythread-6949]: ActivityThread.java, line 6949: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6949](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6949)
+[^activitythread-6974]: ActivityThread.java, line 6974: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6974](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ActivityThread.java#6974)
