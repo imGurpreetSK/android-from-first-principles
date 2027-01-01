@@ -146,7 +146,7 @@ The separation has a limit. K2 uses one shared set of platform binary dependenci
 
 The K2 migration guide says the same for users. Calls to overloads from a multiplatform library still resolve as before. If a library has `whichFun(x: Any)` in common code and `whichFun(x: Int)` for the JVM, the call `whichFun(2)` in common code calls the platform function on the JVM. Calls in `commonTest` also resolve as before, because `commonTest` still has access to platform code[^k2-separation].
 
-The Kotlin Gradle plugin has an experimental separate KMP compilation. The Gradle property `kotlin.kmp.separateCompilation` turns it on. If the build sets the property to true, the plugin reports "Separate KMP compilation" as an experimental feature. If the build does not set the property, its value is false[^properties-140][^properties-962]. If the separate KMP compilation is off, the plugin gives the fragments no library dependencies of their own[^k2structure-42]. So by default, all source sets of a compilation share the libraries. Prompt 2 of "Try it" adds this limit to the rebuild.
+The Kotlin Gradle plugin has an experimental separate KMP compilation scheme. The Gradle property `kotlin.kmp.separateCompilation` turns it on. If the build sets the property to true, the plugin reports "Separate KMP compilation" as an experimental feature. If the build does not set the property, its value is false[^properties-140][^properties-962]. If the separate KMP compilation scheme is off, the plugin gives the fragments no library dependencies of their own[^k2structure-42]. So by default, all source sets of a compilation share the libraries. Prompt 2 of "Try it" adds this limit to the rebuild.
 
 <GoDeeper title="libraries in the compiler CLI">
 
