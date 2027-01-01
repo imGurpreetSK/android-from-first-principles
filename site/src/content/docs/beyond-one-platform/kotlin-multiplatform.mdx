@@ -58,7 +58,7 @@ Common code cannot use an API that one of its targets does not have. For example
 
 For the compilation of one target, Kotlin collects each source set with the label of that target and compiles these source sets together. For example, the JVM compilation compiles `jvmMain` and `commonMain`. Code in `jvmMain` can use the declarations of `commonMain`, but code in `commonMain` cannot use the declarations of `jvmMain`[^discover-compilation].
 
-Thus one line in `commonMain` goes through one compilation for each target. If the build puts the shared module into an Android library, Kotlin treats the common code as Kotlin/JVM code. If the build puts the shared module into an iOS framework, Kotlin treats the common code as Kotlin/Native code[^discover-source-sets].
+Thus one line in `commonMain` goes through one compilation for each target. If the build puts the shared Gradle module into an Android library, Kotlin treats the common code as Kotlin/JVM code. If the build puts the shared Gradle module into an iOS framework, Kotlin treats the common code as Kotlin/Native code[^discover-source-sets].
 
 The compiler binds each call to one function. If a call in `commonMain` matches two functions, which function does the compiler pick? The answer must be the same on each target. Before Kotlin 2.0.0, the answer was not always the same. A call in common code could resolve to a function in platform code, so common code acted differently on different platforms[^k2-separation].
 
@@ -66,7 +66,7 @@ This chapter builds the compilation scheme from before Kotlin 2.0.0, shows where
 
 ## Build it naive
 
-The rebuild is a toy compiler in plain Kotlin, in the module `samples/kotlin-multiplatform`. It has no parser and no backend. A source set has a name, function declarations, calls and `dependsOn` edges. Each function has one parameter, and each call has one argument:
+The rebuild is a toy compiler in plain Kotlin, in the Gradle module `samples/kotlin-multiplatform`. It has no parser and no backend. A source set has a name, function declarations, calls and `dependsOn` edges. Each function has one parameter, and each call has one argument:
 
 <Snippet file="kotlin-multiplatform/src/main/kotlin/SourceSet.kt" region="model" />
 
@@ -192,7 +192,7 @@ After the actualizer, the IR of a compilation has no expects, and the compiler c
 
 For the Android target, Kotlin treats the common code as Kotlin/JVM code[^discover-source-sets]. The Kotlin/JVM compilation writes JVM `.class` files[^discover-common-code]. From there, the path is the path of [the APK chapter](/launch-path/apk/): D8 compiles the Java bytecode into DEX bytecode.
 
-To add an Android target to a KMP library module, use the `com.android.kotlin.multiplatform.library` plugin. It is the officially supported tool for this[^kmp-plugin]. It has a single variant, with no build types and no product flavors[^kmp-plugin-features]. KMP has no direct replacement for the `com.android.application` plugin, so put the Android app in a separate Gradle module[^kmp-plugin].
+To add an Android target to the Gradle module of a KMP library, use the `com.android.kotlin.multiplatform.library` plugin. It is the officially supported tool for this[^kmp-plugin]. It has a single variant, with no build types and no product flavors[^kmp-plugin-features]. KMP has no direct replacement for the `com.android.application` plugin, so put the Android app in a separate Gradle module[^kmp-plugin].
 
 For iOS, Kotlin/Native compiles Kotlin to native binaries that run without a virtual machine. Kotlin/Native has a compiler backend based on LLVM and a native implementation of the standard library[^native-overview]. Kotlin/Native is for platforms where a virtual machine is not possible or not desirable, for example iOS[^native-why]. By default, a Kotlin/Native target compiles to a `.klib` file. Kotlin/Native can use this file as a dependency, but the file cannot run, and it cannot act as a native library[^native-binaries]. To get a binary for an iOS app, declare a final binary in the build, for example an Objective-C framework[^native-binaries-declare]. Swift code can use Kotlin code through Objective-C[^native-interop].
 
