@@ -1,0 +1,339 @@
+---
+title: "Kotlin Multiplatform: one codebase, many compilers"
+section: Beyond One Platform
+sidebar:
+  order: 1
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { kotlin: "2.5.0", androidx.lifecycle: "2.11.1" }
+sources:
+  - https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html
+  - https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html
+  - https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html
+  - https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html
+  - https://kotlinlang.org/docs/multiplatform/multiplatform-add-dependencies.html
+  - https://kotlinlang.org/docs/k2-compiler-migration-guide.html
+  - https://kotlinlang.org/docs/native-overview.html
+  - https://kotlinlang.org/docs/native-libraries.html
+  - https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html
+  - https://developer.android.com/kotlin/multiplatform
+  - https://developer.android.com/kotlin/multiplatform/plugin
+  - https://developer.android.com/about/versions/15/behavior-changes-15
+  - https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/util/ArrayList.java
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/ExpectActualCollector.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ReadMe.md
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/PropertiesProvider.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin-api/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/KotlinHierarchyTemplate.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/hierarchy/KotlinHierarchyDslImpl.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/common/src/kotlin/collections/ArrayList.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/jvm/src/kotlin/collections/TypeAliases.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/native-wasm/src/kotlin/collections/ArrayList.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/kotlin-native/runtime/build.gradle.kts
+  - https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/commonMain/kotlin/androidx/lifecycle/ViewModel.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/jvmAndAndroidMain/kotlin/androidx/lifecycle/ViewModel.jvmAndAndroid.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/nonJvmMain/kotlin/androidx/lifecycle/ViewModel.nonJvm.kt
+  - https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/buildSrc/private/src/main/kotlin/androidx/build/AndroidXMultiplatformExtension.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/cli-base/src/org/jetbrains/kotlin/cli/common/arguments/CommonCompilerArgumentsConfigurator.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/KotlinCompile.kt
+  - https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/configuration/AbstractKotlinCompileConfig.kt
+rebuild: true
+device: false
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+Google officially supports Kotlin Multiplatform (KMP) to share business logic between Android and iOS[^android-kmp]. With KMP, one set of Kotlin sources compiles for more than one platform. The Kotlin compiler can write JVM `.class` files and native executables from the same Kotlin file[^discover-common-code].
+
+A target is a platform to which Kotlin compiles the common code, for example the JVM, Android or iOS[^discover-targets]. A source set is a set of source files with its own targets, dependencies and compiler options. Each multiplatform project has the source set `commonMain`, which compiles to all declared targets[^discover-source-sets]. Each target also has a platform source set that compiles only for that target. For example, the `jvm` target has the platform source set `jvmMain`[^discover-platform-source-sets].
+
+Common code cannot use an API that one of its targets does not have. For example, common code cannot use `java.io.File`. This class is a part of the JDK, and common code also compiles to native code, where the JDK classes are not available[^discover-common-code].
+
+For the compilation of one target, Kotlin collects each source set with the label of that target and compiles these source sets together. For example, the JVM compilation compiles `jvmMain` and `commonMain`. Code in `jvmMain` can use the declarations of `commonMain`, but code in `commonMain` cannot use the declarations of `jvmMain`[^discover-compilation].
+
+Thus one line in `commonMain` goes through one compilation for each target. If the build puts the shared Gradle module into an Android library, Kotlin treats the common code as Kotlin/JVM code. If the build puts the shared Gradle module into an iOS framework, Kotlin treats the common code as Kotlin/Native code[^discover-source-sets].
+
+The compiler binds each call to one function. If a call in `commonMain` matches two functions, which function does the compiler pick? The answer must be the same on each target. Before Kotlin 2.0.0, the answer was not always the same. A call in common code could resolve to a function in platform code, so common code acted differently on different platforms[^k2-separation].
+
+This chapter builds the compilation scheme from before Kotlin 2.0.0, shows where it breaks, and then shows how the K2 compiler keeps the source sets apart.
+
+## Build it naive
+
+The rebuild is a toy compiler in plain Kotlin, in the Gradle module `samples/kotlin-multiplatform`. It has no parser and no backend. A source set has a name, function declarations, calls and `dependsOn` edges. Each function has one parameter, and each call has one argument:
+
+<Snippet file="kotlin-multiplatform/src/main/kotlin/SourceSet.kt" region="model" />
+
+`dependsOn` is a Kotlin relation between two source sets. If `A.dependsOn(B)`, A sees the API of B. By default, the Kotlin Gradle plugin makes the source sets and these relations. For example, `jvmMain` depends on `commonMain`[^advanced-dependson]. `withDependencies` lists a source set and each source set that it depends on, directly or indirectly.
+
+The rebuild has two types, `Int` and `Any`, and `Int` is a subtype of `Any`. `resolve` gets a call and a scope: the functions that the call can see. It keeps each function that has the name of the call and accepts the argument. Then it picks the most specific of these functions:
+
+<Snippet file="kotlin-multiplatform/src/main/kotlin/Overloads.kt" region="resolve" />
+
+The K2 migration guide shows this rule for a call to a library: Kotlin resolves the call to the function that has the most relevant argument type[^k2-separation].
+
+`FlatCompiler` compiles one target. It gets the platform source set of the target, for example `jvmMain`, and lists it with each source set that it depends on. It puts the functions of all these source sets into one scope. Then it resolves each call of these source sets against that scope:
+
+<Snippet file="kotlin-multiplatform/src/main/kotlin/FlatCompiler.kt" region="flat" />
+
+Before Kotlin 2.0.0, the design of the Kotlin compiler did not let it keep common and platform source sets apart at compile time[^k2-separation]. `FlatCompiler` has the same limit. Two tests check the normal case: `compile` resolves the calls of `jvmMain` and of `commonMain`, and a call in `jvmMain` binds to the function of `jvmMain`. Other tests check `resolve` and `withDependencies`.
+
+## Where it breaks
+
+The breaking test uses the example of the K2 migration guide[^k2-separation]. `commonMain` declares `foo(Any)` and calls `foo(42)`. `jvmMain` declares `foo(Int)`. `jsMain` declares no `foo`:
+
+<Snippet file="kotlin-multiplatform/src/test/kotlin/FlatCompilerTest.kt" region="setup" />
+
+The test compiles the JVM target and the JS target. For each compilation, it checks the function of the call in `commonMain`:
+
+<Snippet file="kotlin-multiplatform/src/test/kotlin/FlatCompilerTest.kt" region="flaw" />
+
+In the JVM compilation, the scope holds `foo(Any)` of `commonMain` and `foo(Int)` of `jvmMain`. The argument `42` is an `Int`, so both functions accept it, and `foo(Int)` is more specific. Thus the call in `commonMain` binds to `foo(Int)` of `jvmMain`. In the JS compilation, the scope holds only `foo(Any)`, so the same call binds to `foo(Any)`. The test passes, so the flaw occurs: one line of common code calls two different functions on two targets.
+
+The flaw also breaks a rule of the source sets: code in `commonMain` cannot use the declarations of `jvmMain`[^discover-compilation]. The K2 migration guide gives the same result for the compiler before Kotlin 2.0.0. On the JVM, the call in common code calls the platform `foo`. On JavaScript, the same call calls the common `foo`[^k2-separation].
+
+## The real thing
+
+### The Gradle plugin builds the source set hierarchy
+
+Between `commonMain` and the platform source sets, a project can have intermediate source sets. An intermediate source set compiles to some targets, but not to all targets[^discover-intermediate]. The toolchain gives each source set access only to the API that is available on all the targets of that source set[^hierarchy]. The default hierarchy template of the Kotlin Gradle plugin makes intermediate source sets from the declared targets[^hierarchy-default].
+
+The template puts each compilation of the `main` and `test` source set trees in the group `common`. Under `common`, it has the groups `native` and `web`. `native` holds the groups `apple`, `linux`, `mingw` and `androidNative`. `apple` holds the groups `ios`, `tvos`, `watchos` and `macos`. `web` holds `js` and `wasmJs`. The template has no group for JVM or Android targets[^template-129]. For a group, the plugin makes a shared source set, for example `appleMain` for Apple targets[^discover-intermediate]. In a project with an Android target and two iOS targets, `nativeMain` and `appleMain` compile only to the iOS targets[^hierarchy-default].
+
+The plugin applies the template by default. It does not apply the template if the build sets the Gradle property `kotlin.mpp.applyDefaultHierarchyTemplate=false`, applies a custom template, adds its own `dependsOn` edges, or gives a target the name of a shared source set, for example `linuxX64("linux")`[^template-26].
+
+<GoDeeper title="how the template becomes dependsOn edges">
+
+For each compilation of each target that is not `common`, the plugin builds the hierarchy of the template[^hierarchydsl-42]. For each group of that hierarchy, the plugin creates the shared source set if it does not exist. It adds a `dependsOn` edge to that source set from the shared source set of each child group. At a group with no child groups, it adds the edge from each source set of the compilation[^hierarchydsl-55]. For example, `iosArm64Main` depends on `iosMain`[^advanced-dependson].
+
+</GoDeeper>
+
+### K2 analyzes each source set alone
+
+Since Kotlin 2.0.0, the K2 compiler keeps common and platform source sets apart. Common code does not see platform code. Thus on both platforms, the call `foo(42)` in common code calls the common `foo`[^k2-separation].
+
+Each compiler launch is one Kotlin compilation, and a multiplatform project needs several of them[^advanced-compilations]. By default, each target has two compilations: `main` for production sources and `test` for test sources[^advanced-compilations]. A platform compilation compiles for one target. Its input includes the source sets of the whole `dependsOn` graph of the target, and its output is a platform artifact[^k2kmp-platform]. In this compilation, K2 makes one compiler module for each source set[^k2kmp-source-set-module]. Each compiler module maps to one `FirSession`[^k2kmp-module]. FIR (Frontend IR) is the representation of the code that the frontend uses for resolution and type inference[^ir-readme-note].
+
+K2 sorts the compiler modules topologically over the `dependsOn` edges. It analyzes the modules from the most common module to the platform module, so it analyzes each module after the modules that it depends on. For each module, K2 runs the frontend and keeps the FIR. The frontend uses the FIR of the modules that the module depends on[^k2kmp-pipeline].
+
+The session of `commonMain` gets only the source files of `commonMain`[^firsession-599]. `commonMain` does not depend on `jvmMain`, so its frontend does not use the FIR of `jvmMain`. Thus `foo(Int)` is not in the scope of the call, and the call binds to `foo(Any)`[^k2-separation]. Prompt 1 of "Try it" makes this change to the rebuild.
+
+<GoDeeper title="how the Gradle plugin and the CLI make the compiler modules">
+
+In a platform compilation, the compiler CLI gets the whole source set graph through the flags `-Xfragments`, `-Xfragment-sources` and `-Xfragment-refines`[^k2kmp-source-set-module]. The Kotlin Gradle plugin makes these arguments from fragments and refines edges. A fragment has a name and source files, and a refines edge goes from one fragment to another fragment[^k2structure-22]. The plugin writes the argument `<fragment>:<source file>` for each source file[^k2structure-80], and `<from>:<to>` for each refines edge[^k2structure-119].
+
+The compiler CLI makes one `HmppCliModule` for each fragment[^arguments-378]. A source file can be in only one module. If a file is in two modules, the CLI reports an error[^arguments-382]. The CLI turns the refines edges into dependencies between the modules[^arguments-439]. Then it sorts the modules topologically. A cycle is an error[^arguments-468].
+
+For each module, in that order, the CLI makes the module data. The module data names the modules of the refines edges as `dependsOnDependencies`. Each module except the last module is a common module[^firsession-472]. Then the CLI makes one FIR session for each module, and each session gets only the source files of its module[^firsession-599].
+
+</GoDeeper>
+
+<GoDeeper title="the metadata compilation">
+
+The platform compilations are not the only compilations of common code. Kotlin compiles a common source set several times: one time to a klib, and one time as a part of each compilation[^advanced-aligning]. The metadata compilation analyzes one common source set with only its metadata dependencies. It has no access to the dependencies or source sets of a target. Its output is a metadata klib for the IDE and for other metadata compilations, not for the platform compilations[^k2kmp-metadata]. In this mode, the compiler CLI makes one FIR session[^firsession-321].
+
+</GoDeeper>
+
+### All modules share the libraries
+
+The separation has a limit. K2 uses one shared set of platform binary dependencies for the analysis of all source sets of a platform compilation. The design doc gives the reason: full klibs for common source sets are not yet available. The doc also gives an example. A library has `foo(a: Any)` in its common part and `foo(a: String)` in its platform part. In the platform compilation, the call `foo("")` in common code binds to `foo(a: String)` of the platform part[^k2kmp-binary-deps].
+
+The K2 migration guide says the same for users. Calls to overloads from a multiplatform library still resolve as before. If a library has `whichFun(x: Any)` in common code and `whichFun(x: Int)` for the JVM, the call `whichFun(2)` in common code calls the platform function on the JVM. Calls in `commonTest` also resolve as before, because `commonTest` still has access to platform code[^k2-separation].
+
+The Kotlin Gradle plugin has an experimental separate KMP compilation scheme. The Gradle property `kotlin.kmp.separateCompilation` turns it on. If the build sets the property to true, the plugin reports "Separate KMP compilation" as an experimental feature. If the build does not set the property, its value is false[^properties-140][^properties-962]. The Kotlin Gradle plugin gives the compiler CLI each source set of a platform compilation as a fragment[^k2kmp-source-set-module][^k2structure-22]. If the separate KMP compilation scheme is off, the plugin gives the fragments no library dependencies of their own[^k2structure-42]. By default, all source sets of a compilation share the libraries[^k2kmp-binary-deps]. Prompt 2 of "Try it" adds this limit to the rebuild.
+
+<GoDeeper title="libraries in the compiler CLI">
+
+The compiler CLI accepts library dependencies for each fragment only together with the separate KMP compilation scheme[^arguments-478]. The CLI has two branches for the sessions of a compilation with fragments[^firsession-332]. In the last branch, each compiler module gets the same library list, `libraryList.regularDependencies`[^firsession-472]. If the analysis flag `hierarchicalMultiplatformCompilation` is on, the other branch runs. It gives each common module its own list of metadata klibs, and it gives the platform module the full library list[^firsession-528]. The compiler turns on `hierarchicalMultiplatformCompilation` only if it gets the argument `separateKmpCompilationScheme`[^configurator-66]. The Kotlin/JVM compile task of the Gradle plugin sets this argument from `kotlin.kmp.separateCompilation`[^kotlincompile-240][^compileconfig-93][^properties-140][^properties-962]. So by default, the last branch runs in a Kotlin/JVM compilation.
+
+</GoDeeper>
+
+### The IR actualizer joins expect and actual
+
+Expected and actual declarations let common code use platform APIs[^expect-actual]. Common code declares an `expect` declaration with no implementation. Each platform source set declares an `actual` declaration in the same package. In the compilation for a target, the compiler matches each actual with its expect. It makes sure that each expect in the common source set has an actual in each platform source set. Then it merges each pair into one declaration, so each use of the expect in common code calls the actual. An intermediate source set, for example `iosMain`, can hold the actual for all its targets[^expect-actual-rules]. A source set can give actuals for the expects of another source set if it depends on that source set, directly or indirectly. It cannot give them in other cases[^advanced-dependson].
+
+K2 joins the pairs after the frontend. FIR2IR turns the FIR of each compiler module into an IR fragment. Then the IR actualizer combines the IR fragments. It replaces each reference to an expect with its actual[^iractualizer-25], and it checks that each expect has an actual. It removes the expects and merges the IR fragments into the last IR fragment. Then the compiler gives the IR to the backend, or it writes the IR into a klib[^k2kmp-pipeline].
+
+<GoDeeper title="inside IrActualizer">
+
+`actualizeCallablesAndMergeModules` of `IrActualizer` matches all expect declarations, rewrites the expect calls in the dependent IR fragments, and moves all declarations into the main IR fragment[^iractualizer-74]. `runChecksAndFinalize` removes the expect declarations and runs the expect/actual checkers[^iractualizer-106].
+
+If no actual matches an expect, and the expect has no `@OptionalExpectation` annotation, the collector of the actualizer calls `reportMissingActual`. In the lenient mode, a provider can give a symbol in place of the absent actual[^iractualizer-95]. Then the collector does not call `reportMissingActual`[^collector-487].
+
+</GoDeeper>
+
+### One expect `ViewModel`, two actuals
+
+Jetpack uses the same mechanism. Many Jetpack libraries support KMP, for example lifecycle and viewModel[^android-kmp-jetpack]. In the `commonMain` source set of `lifecycle-viewmodel` 2.11.1, `ViewModel` is an `expect abstract class`[^viewmodel-100].
+
+The hierarchy doc says that Kotlin does not support a shared source set for JVM and Android targets[^hierarchy-manual]. The AndroidX build makes one with its own template. When the build applies the Kotlin Multiplatform plugin, it also calls `applyAndroidXDefaultHierarchyTemplate`[^androidx-121]. This function calls `applyDefaultHierarchyTemplate` with a block that declares two groups under `common`. The group `jvmAndAndroid` holds the Android compilations and the JVM targets. The group `nonJvm` holds the native targets and the group `web`, with `wasmJs` and `js`[^androidx-705].
+
+The actual `ViewModel` for the Android compilation and the JVM target is in `jvmAndAndroidMain`, so one actual serves two targets. This actual can use JVM APIs, for example `java.io.Closeable`[^viewmodel-jvm-24]. A second actual is in `nonJvmMain`, for the native and web targets[^viewmodel-nonjvm-25]. For the Android compilation, Kotlin collects the source sets with the Android label[^discover-compilation]. `jvmAndAndroidMain` has this label, and `nonJvmMain` does not. So the Android compilation uses the actual of `jvmAndAndroidMain`.
+
+### The standard library
+
+Each source set depends on the Kotlin standard library, `kotlin-stdlib`. A platform source set gets the platform variant of the library. The other source sets get the common standard library[^stdlib-dependency]. The standard library also uses expect and actual. In the common standard library, `ArrayList` is an `expect class`[^stdlib-arraylist-52]. The metadata compilation of a common source set uses only metadata dependencies[^k2kmp-metadata], so it sees this `expect class`. By default, a platform compilation uses the platform libraries for the analysis of all source sets[^k2kmp-binary-deps]. So in the Android compilation, common code sees the JVM variant of the standard library.
+
+On the JVM, the actual is a type alias to `java.util.ArrayList`[^typealiases-57]. With an `actual typealias`, a type that already exists can be the actual[^expect-actual-typealias]. So on the Android target, an `ArrayList` in common code is the platform class `java.util.ArrayList`. At the baseline, that class has the method `removeFirst()`[^arraylist-java-568].
+
+Since Android 15 (API level 35), the platform `java.util.List` has the methods `removeFirst()` and `removeLast()`. If an app compiles with `compileSdk` 35, the Kotlin compiler resolves `list.removeFirst()` statically to the new `List` method, not to the extension function of `kotlin-stdlib`. If the app has `minSdk` 34 or lower, the call throws `NoSuchMethodError` on Android 14 and lower. The `NewApi` lint check of AGP finds these calls[^android-15-removefirst]. Thus a change of the classpath of a compilation can bind the same Kotlin line to a different function.
+
+In the `native-wasm` part of the standard library, the actual `ArrayList` is a Kotlin class with its own array for the elements[^native-arraylist-49]. The build of the Kotlin/Native standard library compiles the source sets `common`, `commonNonJvm`, `nativeWasm`, `nativeWasmWasi` and `nativeMain` as fragments. The `nativeWasm` fragment holds the `native-wasm` sources, and the build gives the compiler the edges between the fragments[^runtime-694][^runtime-698]. So the Kotlin/Native standard library uses the `native-wasm` `ArrayList` as its actual, and it uses the same fragment mechanism as a project.
+
+### One IR, a backend for each target
+
+After the actualizer, the IR of a compilation has no expects, and the compiler can give it to the backend[^k2kmp-pipeline]. All Kotlin backends use the same IR. Each backend lowers the IR toward its target form: JVM bytecode, JS code, LLVM bitcode or Wasm bytecode. Then code generation converts it[^ir-readme]. The K2 migration guide says that the JVM and JS IR backends share logic, and that this makes code generation for different platforms simpler[^k2-intro].
+
+For the Android target, Kotlin treats the common code as Kotlin/JVM code[^discover-source-sets]. The Kotlin/JVM compilation writes JVM `.class` files[^discover-common-code]. From there, the path is the path of [the APK chapter](/launch-path/apk/): D8 compiles the Java bytecode into DEX bytecode.
+
+To add an Android target to the Gradle module of a KMP library, use the `com.android.kotlin.multiplatform.library` plugin. It is the officially supported tool for this[^kmp-plugin]. It has a single variant, with no build types and no product flavors[^kmp-plugin-features]. No direct replacement exists for a KMP Gradle module that uses the `com.android.application` plugin. Put the Android app in a separate Gradle module[^kmp-plugin].
+
+For iOS, Kotlin/Native compiles Kotlin to native binaries that run without a virtual machine. Kotlin/Native has a compiler backend based on LLVM and a native implementation of the standard library[^native-overview]. Kotlin/Native is for platforms where a virtual machine is not possible or not desirable, for example iOS[^native-why]. By default, a Kotlin/Native target compiles to a `.klib` file. Kotlin/Native can use this file as a dependency, but the file cannot run, and it cannot act as a native library[^native-binaries]. To get a binary for an iOS app, declare a final binary in the build, for example an Objective-C framework[^native-binaries-declare]. Swift code can use Kotlin code through Objective-C[^native-interop].
+
+<GoDeeper title="what a klib holds">
+
+A Kotlin/Native library is a zip file. It holds serialized Kotlin IR in `ir/`, serialized linkage metadata in `linkdata/`, and a manifest[^klib-format]. The compiler writes the IR into the klib and does not give it to the backend[^k2kmp-pipeline]. So a klib carries the IR of the library, not code that can run[^native-binaries].
+
+</GoDeeper>
+
+## Mental model
+
+A KMP project is a graph of source sets. `dependsOn` edges connect each platform source set to `commonMain`, directly or through intermediate source sets. By default, the hierarchy template makes these edges. Kotlin runs the compilations of each target over the source sets of that target. Before Kotlin 2.0.0, these source sets shared one scope, so a call in common code could bind to a platform overload. K2 makes one compiler module for each source set and analyzes the modules in `dependsOn` order. A call sees its own source set and the source sets that it depends on. Libraries are the exception: by default, all modules of a compilation share the platform libraries. After the frontend, the IR actualizer replaces each expect with its actual and merges the IR fragments into one IR. For Android, the JVM backend converts this IR to JVM `.class` files. For iOS, the compiler writes this IR into a klib. The build also makes each final binary that it declares, for example a framework.
+
+```mermaid
+flowchart LR
+  android["androidMain"] -->|dependsOn| common["commonMain"]
+  iosArm64["iosArm64Main"] -->|dependsOn| ios["iosMain, appleMain, nativeMain"]
+  ios -->|dependsOn| common
+  android -.->|"Android compilation"| k2a["K2: one compiler module for each source set, in dependsOn order"]
+  iosArm64 -.->|"iosArm64 compilation"| k2i["K2: one compiler module for each source set, in dependsOn order"]
+  libs["Platform libraries of the target: all modules share them"] --> k2a
+  libs --> k2i
+  k2a --> acta["IR actualizer: expect to actual, one IR"] --> jvm["JVM backend: .class files, then D8"]
+  k2i --> acti["IR actualizer: expect to actual, one IR"] --> native["klib, and the framework that the build declares"]
+```
+
+## Try it
+
+### 1. Keep the source sets apart
+
+Change `FlatCompiler.compile` so that it keeps the source sets apart, as K2 does: resolve each call only against its own source set and the source sets that it depends on. For each source set of the target, make a scope from the functions of `withDependencies()` of that source set. Then resolve the calls of that source set against its scope. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :kotlin-multiplatform:test
+```
+
+The breaking test fails, because the JVM compilation now binds the call in `commonMain` to `foo(Any)`, as the JS compilation does. The other six tests pass. The Gradle output includes these lines:
+
+```
+FlatCompilerTest > flatCompiler_bindsCommonCallToPlatformOverload_onJvmOnly() FAILED
+    org.opentest4j.AssertionFailedError at FlatCompilerTest.kt:31
+
+7 tests completed, 1 failed
+```
+
+This is the result of the K2 migration guide: on both targets, the call calls the common `foo`[^k2-separation].
+
+### 2. Share the libraries
+
+Keep the change of prompt 1. Then add the limit of the default compilation scheme:
+
+1. Give `compile` a second parameter, `libraries: List<Fn> = emptyList()`. Add these functions to the scope of each source set, as K2 does with the shared platform binary dependencies[^k2kmp-binary-deps].
+2. At the end of `FlatCompilerTest`, add a test. In the test, make a source set `commonMain` with the call `Call("whichFun", "Int", "commonMain")`, and a source set `jvmMain` that depends on it. Compile `jvmMain` with two library functions: `Fn("whichFun", "Any", "library")` of the common part of the library and `Fn("whichFun", "Int", "libraryJvm")` of its JVM part. Assert that the call binds to the function of the JVM part.
+
+Run the tests of the rebuild again. The breaking test still fails because of prompt 1, and the new test passes. The Gradle output includes these lines:
+
+```
+FlatCompilerTest > flatCompiler_bindsCommonCallToPlatformOverload_onJvmOnly() FAILED
+    org.opentest4j.AssertionFailedError at FlatCompilerTest.kt:31
+
+8 tests completed, 1 failed
+```
+
+The call in common code binds to the JVM part of the library, as the call `whichFun(2)` does in the K2 migration guide[^k2-separation].
+
+[^android-kmp]: Kotlin Multiplatform: [https://developer.android.com/kotlin/multiplatform](https://developer.android.com/kotlin/multiplatform)
+[^discover-common-code]: The basics of Kotlin Multiplatform project structure, "Common code": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code)
+[^discover-targets]: The basics of Kotlin Multiplatform project structure, "Targets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets)
+[^discover-source-sets]: The basics of Kotlin Multiplatform project structure, "Source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#source-sets)
+[^discover-platform-source-sets]: The basics of Kotlin Multiplatform project structure, "Platform-specific source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#platform-specific-source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#platform-specific-source-sets)
+[^discover-compilation]: The basics of Kotlin Multiplatform project structure, "Compilation to a specific target": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#compilation-to-a-specific-target](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#compilation-to-a-specific-target)
+[^k2-separation]: K2 compiler migration guide, "Separation of common and platform sources during compilation": [https://kotlinlang.org/docs/k2-compiler-migration-guide.html#separation-of-common-and-platform-sources-during-compilation](https://kotlinlang.org/docs/k2-compiler-migration-guide.html#separation-of-common-and-platform-sources-during-compilation)
+[^advanced-dependson]: Advanced concepts of the multiplatform project structure, "dependsOn and source set hierarchies": [https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#dependson-and-source-set-hierarchies](https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#dependson-and-source-set-hierarchies)
+[^discover-intermediate]: The basics of Kotlin Multiplatform project structure, "Intermediate source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#intermediate-source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#intermediate-source-sets)
+[^hierarchy]: Source set hierarchy: [https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html)
+[^hierarchy-default]: Source set hierarchy, "Default hierarchy template": [https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html#default-hierarchy-template](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html#default-hierarchy-template)
+[^template-129]: KotlinHierarchyTemplate.kt, lines 129–178: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin-api/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/KotlinHierarchyTemplate.kt#L129-L178](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin-api/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/KotlinHierarchyTemplate.kt#L129-L178)
+[^template-26]: KotlinHierarchyTemplate.kt, lines 26–53: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin-api/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/KotlinHierarchyTemplate.kt#L26-L53](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin-api/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/KotlinHierarchyTemplate.kt#L26-L53)
+[^hierarchydsl-42]: KotlinHierarchyDslImpl.kt, lines 42–53: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/hierarchy/KotlinHierarchyDslImpl.kt#L42-L53](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/hierarchy/KotlinHierarchyDslImpl.kt#L42-L53)
+[^hierarchydsl-55]: KotlinHierarchyDslImpl.kt, lines 55–81: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/hierarchy/KotlinHierarchyDslImpl.kt#L55-L81](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/hierarchy/KotlinHierarchyDslImpl.kt#L55-L81)
+[^advanced-compilations]: Advanced concepts of the multiplatform project structure, "Compilations": [https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#compilations](https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#compilations)
+[^k2kmp-platform]: k2_kmp.md, "Platform Compilation": [https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#platform-compilation](https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#platform-compilation)
+[^k2kmp-source-set-module]: k2_kmp.md, "Source-set and module relation": [https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#source-set-and-module-relation](https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#source-set-and-module-relation)
+[^k2kmp-module]: k2_kmp.md, "Module": [https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#module](https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#module)
+[^ir-readme-note]: compiler/ir/ReadMe.md, "Note": [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ReadMe.md#note](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ReadMe.md#note)
+[^k2kmp-pipeline]: k2_kmp.md, "Platform compilation pipeline": [https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#platform-compilation-pipeline](https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#platform-compilation-pipeline)
+[^firsession-599]: FirSessionConstructionUtils.kt, lines 599–610: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L599-L610](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L599-L610)
+[^k2structure-22]: K2MultiplatformStructure.kt, lines 22–55: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L22-L55](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L22-L55)
+[^k2structure-80]: K2MultiplatformStructure.kt, line 80: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L80](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L80)
+[^k2structure-119]: K2MultiplatformStructure.kt, lines 119–122: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L119-L122](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L119-L122)
+[^arguments-378]: arguments.kt, line 378: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L378](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L378)
+[^arguments-382]: arguments.kt, lines 382–404: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L382-L404](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L382-L404)
+[^arguments-439]: arguments.kt, lines 439–466: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L439-L466](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L439-L466)
+[^arguments-468]: arguments.kt, lines 468–476: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L468-L476](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L468-L476)
+[^firsession-472]: FirSessionConstructionUtils.kt, lines 472–490: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L472-L490](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L472-L490)
+[^advanced-aligning]: Advanced concepts of the multiplatform project structure, "Aligning versions of common dependencies across source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#aligning-versions-of-common-dependencies-across-source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#aligning-versions-of-common-dependencies-across-source-sets)
+[^k2kmp-metadata]: k2_kmp.md, "Metadata Compilation": [https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#metadata-compilation](https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#metadata-compilation)
+[^firsession-321]: FirSessionConstructionUtils.kt, lines 321–330: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L321-L330](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L321-L330)
+[^k2kmp-binary-deps]: k2_kmp.md, "Platform compilation binary dependencies": [https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#platform-compilation-binary-dependencies](https://github.com/JetBrains/kotlin/blob/v2.5.0/docs/fir/k2_kmp.md#platform-compilation-binary-dependencies)
+[^properties-140]: PropertiesProvider.kt, lines 140–149: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/PropertiesProvider.kt#L140-L149](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/PropertiesProvider.kt#L140-L149)
+[^properties-962]: PropertiesProvider.kt, line 962: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/PropertiesProvider.kt#L962](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/plugin/PropertiesProvider.kt#L962)
+[^k2structure-42]: K2MultiplatformStructure.kt, lines 42–49: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L42-L49](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/K2MultiplatformStructure.kt#L42-L49)
+[^arguments-478]: arguments.kt, lines 478–483: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L478-L483](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/arguments.kt#L478-L483)
+[^firsession-332]: FirSessionConstructionUtils.kt, lines 332–347: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L332-L347](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L332-L347)
+[^firsession-528]: FirSessionConstructionUtils.kt, lines 528–571: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L528-L571](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/src/org/jetbrains/kotlin/cli/common/FirSessionConstructionUtils.kt#L528-L571)
+[^configurator-66]: CommonCompilerArgumentsConfigurator.kt, line 66: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/cli-base/src/org/jetbrains/kotlin/cli/common/arguments/CommonCompilerArgumentsConfigurator.kt#L66](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/cli/cli-base/src/org/jetbrains/kotlin/cli/common/arguments/CommonCompilerArgumentsConfigurator.kt#L66)
+[^kotlincompile-240]: KotlinCompile.kt, line 240: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/KotlinCompile.kt#L240](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/KotlinCompile.kt#L240)
+[^compileconfig-93]: AbstractKotlinCompileConfig.kt, line 93: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/configuration/AbstractKotlinCompileConfig.kt#L93](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-gradle-plugin/src/common/kotlin/org/jetbrains/kotlin/gradle/tasks/configuration/AbstractKotlinCompileConfig.kt#L93)
+[^expect-actual]: Expected and actual declarations: [https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html)
+[^expect-actual-rules]: Expected and actual declarations, "Rules for expected and actual declarations": [https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html#rules-for-expected-and-actual-declarations](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html#rules-for-expected-and-actual-declarations)
+[^iractualizer-25]: IrActualizer.kt, lines 25–31: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L25-L31](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L25-L31)
+[^iractualizer-74]: IrActualizer.kt, lines 74–104: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L74-L104](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L74-L104)
+[^iractualizer-106]: IrActualizer.kt, lines 106–121: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L106-L121](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L106-L121)
+[^iractualizer-95]: IrActualizer.kt, lines 95–97: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L95-L97](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/IrActualizer.kt#L95-L97)
+[^collector-487]: ExpectActualCollector.kt, lines 487–503: [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/ExpectActualCollector.kt#L487-L503](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ir.actualization/src/main/kotlin/org/jetbrains/kotlin/backend/common/actualizer/ExpectActualCollector.kt#L487-L503)
+[^android-kmp-jetpack]: Kotlin Multiplatform, "Kotlin Multiplatform and Jetpack libraries": [https://developer.android.com/kotlin/multiplatform#kotlin-multiplatform-and-jetpack-libraries](https://developer.android.com/kotlin/multiplatform#kotlin-multiplatform-and-jetpack-libraries)
+[^viewmodel-100]: ViewModel.kt, line 100: [https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/commonMain/kotlin/androidx/lifecycle/ViewModel.kt#100](https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/commonMain/kotlin/androidx/lifecycle/ViewModel.kt#100)
+[^hierarchy-manual]: Source set hierarchy, "Manual configuration": [https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html#manual-configuration](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html#manual-configuration)
+[^androidx-121]: AndroidXMultiplatformExtension.kt, lines 121–122: [https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/buildSrc/private/src/main/kotlin/androidx/build/AndroidXMultiplatformExtension.kt#121](https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/buildSrc/private/src/main/kotlin/androidx/build/AndroidXMultiplatformExtension.kt#121)
+[^androidx-705]: AndroidXMultiplatformExtension.kt, lines 705–721: [https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/buildSrc/private/src/main/kotlin/androidx/build/AndroidXMultiplatformExtension.kt#705](https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/buildSrc/private/src/main/kotlin/androidx/build/AndroidXMultiplatformExtension.kt#705)
+[^viewmodel-jvm-24]: ViewModel.jvmAndAndroid.kt, lines 24–27: [https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/jvmAndAndroidMain/kotlin/androidx/lifecycle/ViewModel.jvmAndAndroid.kt#24](https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/jvmAndAndroidMain/kotlin/androidx/lifecycle/ViewModel.jvmAndAndroid.kt#24)
+[^viewmodel-nonjvm-25]: ViewModel.nonJvm.kt, line 25: [https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/nonJvmMain/kotlin/androidx/lifecycle/ViewModel.nonJvm.kt#25](https://android.googlesource.com/platform/frameworks/support/+/def56dbfecf527197bb67c59d6424a4d3fe9d25a/lifecycle/lifecycle-viewmodel/src/nonJvmMain/kotlin/androidx/lifecycle/ViewModel.nonJvm.kt#25)
+[^stdlib-dependency]: Adding dependencies on multiplatform libraries, "Standard library": [https://kotlinlang.org/docs/multiplatform/multiplatform-add-dependencies.html#standard-library](https://kotlinlang.org/docs/multiplatform/multiplatform-add-dependencies.html#standard-library)
+[^stdlib-arraylist-52]: ArrayList.kt in stdlib/common, line 52: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/common/src/kotlin/collections/ArrayList.kt#L52](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/common/src/kotlin/collections/ArrayList.kt#L52)
+[^typealiases-57]: TypeAliases.kt, line 57: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/jvm/src/kotlin/collections/TypeAliases.kt#L57](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/jvm/src/kotlin/collections/TypeAliases.kt#L57)
+[^expect-actual-typealias]: Expected and actual declarations, "Using type aliases to satisfy actual declarations": [https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html#using-type-aliases-to-satisfy-actual-declarations](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html#using-type-aliases-to-satisfy-actual-declarations)
+[^arraylist-java-568]: ArrayList.java, lines 568–583: [https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/util/ArrayList.java#568](https://android.googlesource.com/platform/libcore/+/refs/tags/android-17.0.0_r1/ojluni/src/main/java/java/util/ArrayList.java#568)
+[^android-15-removefirst]: Android 15 behavior changes, "OpenJDK API changes": [https://developer.android.com/about/versions/15/behavior-changes-15#openjdk-api-changes](https://developer.android.com/about/versions/15/behavior-changes-15#openjdk-api-changes)
+[^native-arraylist-49]: ArrayList.kt in stdlib/native-wasm, lines 49–64: [https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/native-wasm/src/kotlin/collections/ArrayList.kt#L49-L64](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/stdlib/native-wasm/src/kotlin/collections/ArrayList.kt#L49-L64)
+[^runtime-694]: kotlin-native/runtime/build.gradle.kts, line 694: [https://github.com/JetBrains/kotlin/blob/v2.5.0/kotlin-native/runtime/build.gradle.kts#L694](https://github.com/JetBrains/kotlin/blob/v2.5.0/kotlin-native/runtime/build.gradle.kts#L694)
+[^runtime-698]: kotlin-native/runtime/build.gradle.kts, lines 698–723: [https://github.com/JetBrains/kotlin/blob/v2.5.0/kotlin-native/runtime/build.gradle.kts#L698-L723](https://github.com/JetBrains/kotlin/blob/v2.5.0/kotlin-native/runtime/build.gradle.kts#L698-L723)
+[^ir-readme]: compiler/ir/ReadMe.md, "IR": [https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ReadMe.md#ir](https://github.com/JetBrains/kotlin/blob/v2.5.0/compiler/ir/ReadMe.md#ir)
+[^k2-intro]: K2 compiler migration guide: [https://kotlinlang.org/docs/k2-compiler-migration-guide.html](https://kotlinlang.org/docs/k2-compiler-migration-guide.html)
+[^kmp-plugin]: Set up the Android Gradle library plugin for KMP: [https://developer.android.com/kotlin/multiplatform/plugin](https://developer.android.com/kotlin/multiplatform/plugin)
+[^kmp-plugin-features]: Set up the Android Gradle library plugin for KMP, "Key features and differences": [https://developer.android.com/kotlin/multiplatform/plugin#features](https://developer.android.com/kotlin/multiplatform/plugin#features)
+[^native-overview]: Kotlin/Native: [https://kotlinlang.org/docs/native-overview.html](https://kotlinlang.org/docs/native-overview.html)
+[^native-why]: Kotlin/Native, "Why Kotlin/Native?": [https://kotlinlang.org/docs/native-overview.html#why-kotlin-native](https://kotlinlang.org/docs/native-overview.html#why-kotlin-native)
+[^native-binaries]: Build final native binaries: [https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html)
+[^native-binaries-declare]: Build final native binaries, "Declare binaries": [https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html#declare-binaries](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html#declare-binaries)
+[^native-interop]: Kotlin/Native, "Interoperability with Swift/Objective-C": [https://kotlinlang.org/docs/native-overview.html#interoperability-with-swift-objective-c](https://kotlinlang.org/docs/native-overview.html#interoperability-with-swift-objective-c)
+[^klib-format]: Kotlin/Native libraries, "Library format": [https://kotlinlang.org/docs/native-libraries.html#library-format](https://kotlinlang.org/docs/native-libraries.html#library-format)
