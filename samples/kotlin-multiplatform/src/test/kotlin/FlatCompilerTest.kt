@@ -9,6 +9,7 @@ class FlatCompilerTest {
     private val commonCall = Call("foo", "Int", "commonMain")
     private val commonMain = SourceSet("commonMain", functions = listOf(commonFoo), calls = listOf(commonCall))
     private val jvmMain = SourceSet("jvmMain", functions = listOf(jvmFoo), dependsOn = listOf(commonMain))
+    private val jsMain = SourceSet("jsMain", dependsOn = listOf(commonMain)) // jsMain has no foo.
     // endregion
 
     private val jvmCall = Call("foo", "Int", "jvmMain")
@@ -23,4 +24,12 @@ class FlatCompilerTest {
     fun compile_bindsPlatformCallToPlatformOverload() {
         assertEquals(jvmFoo, FlatCompiler.compile(jvmMainWithCall)[jvmCall])
     }
+
+    // region flaw
+    @Test
+    fun flatCompiler_bindsCommonCallToPlatformOverload_onJvmOnly() {
+        assertEquals(jvmFoo, FlatCompiler.compile(jvmMain)[commonCall])
+        assertEquals(commonFoo, FlatCompiler.compile(jsMain)[commonCall])
+    }
+    // endregion
 }
