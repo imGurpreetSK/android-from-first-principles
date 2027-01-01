@@ -44,3 +44,27 @@ device: false
 drafted: ai
 edited_by: Gurpreet Singh
 ---
+
+## The problem
+
+Google officially supports Kotlin Multiplatform (KMP) to share business logic between Android and iOS[^android-kmp]. With KMP, one set of Kotlin sources compiles for more than one platform. The Kotlin compiler can write JVM `.class` files and native executables from the same Kotlin file[^discover-common-code].
+
+A target is a platform to which Kotlin compiles the common code, for example the JVM, Android or iOS[^discover-targets]. A source set is a set of source files with its own targets, dependencies and compiler options. Each multiplatform project has the source set `commonMain`, which compiles to all declared targets[^discover-source-sets]. Each target also has a platform source set that compiles only for that target. For example, the `jvm` target has the platform source set `jvmMain`[^discover-platform-source-sets].
+
+Common code cannot use a platform API. For example, common code cannot use `java.io.File`. This class is a part of the JDK, and common code also compiles to native code, where the JDK classes are not available[^discover-common-code].
+
+For the compilation of one target, Kotlin collects each source set with the label of that target and compiles these source sets together. For example, the JVM compilation compiles `jvmMain` and `commonMain`. Code in `jvmMain` can use the declarations of `commonMain`, but code in `commonMain` cannot use the declarations of `jvmMain`[^discover-compilation].
+
+Thus one line in `commonMain` goes through one compilation for each target. If the build puts the shared module into an Android library, Kotlin treats the common code as Kotlin/JVM code. If the build puts the shared module into an iOS framework, Kotlin treats the common code as Kotlin/Native code[^discover-source-sets].
+
+The compiler binds each call to one function. If a call in `commonMain` matches two functions, which function does the compiler pick? The answer must be the same on each target. Before Kotlin 2.0.0, the answer was not always the same. A call in common code could resolve to a function in platform code, so common code acted differently on different platforms[^k2-separation].
+
+This chapter builds the compilation scheme from before Kotlin 2.0.0, shows where it breaks, and then shows how the K2 compiler keeps the source sets apart.
+
+[^android-kmp]: Kotlin Multiplatform: [https://developer.android.com/kotlin/multiplatform](https://developer.android.com/kotlin/multiplatform)
+[^discover-common-code]: The basics of Kotlin Multiplatform project structure, "Common code": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code)
+[^discover-targets]: The basics of Kotlin Multiplatform project structure, "Targets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets)
+[^discover-source-sets]: The basics of Kotlin Multiplatform project structure, "Source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#source-sets)
+[^discover-platform-source-sets]: The basics of Kotlin Multiplatform project structure, "Platform-specific source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#platform-specific-source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#platform-specific-source-sets)
+[^discover-compilation]: The basics of Kotlin Multiplatform project structure, "Compilation to a specific target": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#compilation-to-a-specific-target](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#compilation-to-a-specific-target)
+[^k2-separation]: K2 compiler migration guide, "Separation of common and platform sources during compilation": [https://kotlinlang.org/docs/k2-compiler-migration-guide.html#separation-of-common-and-platform-sources-during-compilation](https://kotlinlang.org/docs/k2-compiler-migration-guide.html#separation-of-common-and-platform-sources-during-compilation)
