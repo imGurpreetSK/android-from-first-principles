@@ -76,7 +76,7 @@ The rebuild has two types, `Int` and `Any`, and `Int` is a subtype of `Any`. `re
 
 <Snippet file="kotlin-multiplatform/src/main/kotlin/Overloads.kt" region="resolve" />
 
-The K2 migration guide describes the same rule: Kotlin resolves a call to the function with the most relevant argument type[^k2-separation].
+The K2 migration guide shows this rule for a call to a library: Kotlin resolves the call to the function that has the most relevant argument type[^k2-separation].
 
 `FlatCompiler` compiles one target. It gets the platform source set of the target, for example `jvmMain`, and lists it with each source set that it depends on. It puts the functions of all these source sets into one scope. Then it resolves each call of these source sets against that scope:
 
