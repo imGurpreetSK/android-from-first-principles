@@ -198,7 +198,7 @@ For iOS, Kotlin/Native compiles Kotlin to native binaries that run without a vir
 
 <GoDeeper title="what a klib holds">
 
-A Kotlin/Native library is a zip file. It holds serialized Kotlin IR in `ir/`, the Kotlin code as LLVM bitcode for each platform in `targets/`, serialized linkage metadata in `linkdata/`, and a manifest[^klib-format]. So a klib carries the IR of the library, in addition to the compiled code.
+A Kotlin/Native library is a zip file. It holds serialized Kotlin IR in `ir/`, serialized linkage metadata in `linkdata/`, and a manifest[^klib-format]. The compiler writes the IR into the klib and does not give it to the backend[^k2kmp-pipeline]. So a klib carries the IR of the library, not code that can run[^native-binaries].
 
 </GoDeeper>
 
