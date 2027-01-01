@@ -54,7 +54,7 @@ Google officially supports Kotlin Multiplatform (KMP) to share business logic be
 
 A target is a platform to which Kotlin compiles the common code, for example the JVM, Android or iOS[^discover-targets]. A source set is a set of source files with its own targets, dependencies and compiler options. Each multiplatform project has the source set `commonMain`, which compiles to all declared targets[^discover-source-sets]. Each target also has a platform source set that compiles only for that target. For example, the `jvm` target has the platform source set `jvmMain`[^discover-platform-source-sets].
 
-Common code cannot use a platform API. For example, common code cannot use `java.io.File`. This class is a part of the JDK, and common code also compiles to native code, where the JDK classes are not available[^discover-common-code].
+Common code cannot use an API that one of its targets does not have. For example, common code cannot use `java.io.File`. This class is a part of the JDK, and common code also compiles to native code, where the JDK classes are not available[^discover-common-code].
 
 For the compilation of one target, Kotlin collects each source set with the label of that target and compiles these source sets together. For example, the JVM compilation compiles `jvmMain` and `commonMain`. Code in `jvmMain` can use the declarations of `commonMain`, but code in `commonMain` cannot use the declarations of `jvmMain`[^discover-compilation].
 
