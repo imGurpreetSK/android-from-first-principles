@@ -45,6 +45,8 @@ drafted: ai
 edited_by: Gurpreet Singh
 ---
 
+import Snippet from '../../../components/Snippet.astro';
+
 ## The problem
 
 Google officially supports Kotlin Multiplatform (KMP) to share business logic between Android and iOS[^android-kmp]. With KMP, one set of Kotlin sources compiles for more than one platform. The Kotlin compiler can write JVM `.class` files and native executables from the same Kotlin file[^discover-common-code].
@@ -61,6 +63,26 @@ The compiler binds each call to one function. If a call in `commonMain` matches 
 
 This chapter builds the compilation scheme from before Kotlin 2.0.0, shows where it breaks, and then shows how the K2 compiler keeps the source sets apart.
 
+## Build it naive
+
+The rebuild is a toy compiler in plain Kotlin, in the module `samples/kotlin-multiplatform`. It has no parser and no backend. A source set has a name, function declarations, calls and `dependsOn` edges. Each function has one parameter, and each call has one argument:
+
+<Snippet file="kotlin-multiplatform/src/main/kotlin/SourceSet.kt" region="model" />
+
+`dependsOn` is a Kotlin relation between two source sets. If `A.dependsOn(B)`, A sees the API of B. By default, the Kotlin Gradle plugin makes the source sets and these relations. For example, `jvmMain` depends on `commonMain`[^advanced-dependson]. `withDependencies` lists a source set and each source set that it depends on, directly or indirectly.
+
+The rebuild has two types, `Int` and `Any`, and `Int` is a subtype of `Any`. `resolve` gets a call and a scope: the functions that the call can see. It keeps each function that has the name of the call and accepts the argument. Then it picks the most specific of these functions:
+
+<Snippet file="kotlin-multiplatform/src/main/kotlin/Overloads.kt" region="resolve" />
+
+The K2 migration guide describes the same rule: Kotlin resolves a call to the function with the most relevant argument type[^k2-separation].
+
+`FlatCompiler` compiles one target. It gets the platform source set of the target, for example `jvmMain`, and lists it with each source set that it depends on. It puts the functions of all these source sets into one scope. Then it resolves each call of these source sets against that scope:
+
+<Snippet file="kotlin-multiplatform/src/main/kotlin/FlatCompiler.kt" region="flat" />
+
+Before Kotlin 2.0.0, the design of the Kotlin compiler did not let it keep common and platform source sets apart at compile time[^k2-separation]. `FlatCompiler` has the same limit. Two tests check the normal case: `compile` resolves the calls of `jvmMain` and of `commonMain`, and a call in `jvmMain` binds to the function of `jvmMain`. Other tests check `resolve` and `withDependencies`.
+
 [^android-kmp]: Kotlin Multiplatform: [https://developer.android.com/kotlin/multiplatform](https://developer.android.com/kotlin/multiplatform)
 [^discover-common-code]: The basics of Kotlin Multiplatform project structure, "Common code": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code)
 [^discover-targets]: The basics of Kotlin Multiplatform project structure, "Targets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets)
@@ -68,3 +90,4 @@ This chapter builds the compilation scheme from before Kotlin 2.0.0, shows where
 [^discover-platform-source-sets]: The basics of Kotlin Multiplatform project structure, "Platform-specific source sets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#platform-specific-source-sets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#platform-specific-source-sets)
 [^discover-compilation]: The basics of Kotlin Multiplatform project structure, "Compilation to a specific target": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#compilation-to-a-specific-target](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#compilation-to-a-specific-target)
 [^k2-separation]: K2 compiler migration guide, "Separation of common and platform sources during compilation": [https://kotlinlang.org/docs/k2-compiler-migration-guide.html#separation-of-common-and-platform-sources-during-compilation](https://kotlinlang.org/docs/k2-compiler-migration-guide.html#separation-of-common-and-platform-sources-during-compilation)
+[^advanced-dependson]: Advanced concepts of the multiplatform project structure, "dependsOn and source set hierarchies": [https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#dependson-and-source-set-hierarchies](https://kotlinlang.org/docs/multiplatform/multiplatform-advanced-project-structure.html#dependson-and-source-set-hierarchies)
