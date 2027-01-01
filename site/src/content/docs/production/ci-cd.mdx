@@ -1,0 +1,474 @@
+---
+title: "CI/CD: signing, bundles, release"
+section: Production
+sidebar:
+  order: 9
+checked:
+  android: 17
+  aosp: android-17.0.0_r1
+  libraries: { agp: "9.5.0", bundletool: "1.18.3" }
+  emulator: { image: "system-images;android-37.0;google_apis;arm64-v8a", revision: 8 }
+sources:
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageSignatures.java
+  - https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java
+  - https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/aconfig/cp2a/android.security/apk_pqc_hybrid_signing_flag_values.textproto
+  - https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java
+  - https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/FinalizeBundleTask.kt
+  - https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt
+  - https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/BuildApksCommand.java
+  - https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/DebugKeystoreUtils.java
+  - https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java
+  - https://developer.android.com/about/versions/11/behavior-changes-11
+  - https://source.android.com/docs/security/features/apksigning
+  - https://source.android.com/docs/security/features/apksigning/v3
+  - https://source.android.com/docs/security/features/apksigning/v3-1
+  - https://source.android.com/docs/security/features/apksigning/v3-2
+  - https://developer.android.com/tools/apksigner
+  - https://developer.android.com/studio/publish/app-signing
+  - https://developer.android.com/build/build-variants
+  - https://developer.android.com/build/building-cmdline
+  - https://developer.android.com/guide/app-bundle
+  - https://developer.android.com/guide/app-bundle/app-bundle-format
+  - https://developer.android.com/tools/bundletool
+  - https://developer.android.com/studio/publish/versioning
+  - https://support.google.com/googleplay/android-developer/answer/9842756
+  - https://support.google.com/googleplay/android-developer/answer/9859348
+  - https://support.google.com/googleplay/android-developer/answer/6346149
+  - https://developers.google.com/android-publisher/api-ref/rest
+  - https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks
+rebuild: true
+device: true
+drafted: ai
+edited_by: Gurpreet Singh
+---
+
+import Snippet from '../../../components/Snippet.astro';
+import GoDeeper from '../../../components/GoDeeper.astro';
+
+## The problem
+
+A CI/CD pipeline builds an app on a build server, signs it and sends it to the users. Each release after the first is an update of an app that is already on the devices of the users. The package manager installs an update only if two facts stay true from one release to the next:
+
+- The update has the same signer. The signing certificate identifies the author of an app and lets the author update the app[^apksigning]. When the system installs an update, it compares the certificates of the new version with the certificates of the installed version. If the certificates match, the system allows the update[^app-signing-considerations].
+- The update does not have a lower `versionCode`. The system uses the `versionCode` to prevent a downgrade: it does not let users install an APK with a lower `versionCode` than the installed version[^versioning-settings].
+
+A developer can make the signing certificate with no help or permission from another party. Android does no CA verification of app certificates, so an app can have a self-signed certificate[^apksigning]. If an app does not use Play App Signing and you lose its signing key, you cannot update the app[^app-signing-play].
+
+A pipeline can break the first fact with no error at build time. The release build of the launch app uses the debug key. If the default debug keystore does not exist on a CI machine, AGP makes a new one[^validatesigningtask-90][^validatesigningtask-126]. Then each new CI machine signs the app with its own debug keystore. Also, most app stores, for example Google Play, do not accept an app that a debug certificate signs[^app-signing-debug].
+
+Sometimes a developer wants to change the signing key. A developer can need a key that is cryptographically stronger, or the key can become compromised[^app-signing-upgrade]. After the change, the users must still get the updates and keep their data.
+
+This chapter builds an update check that uses one certificate as the identity of the app. It shows where that check breaks when the developer changes the key. Then it shows how the package manager uses the past signers of an APK, and how a pipeline signs, bundles and releases the app.
+
+## Build it naive
+
+The rebuild is an update check in plain Kotlin, in the module `samples/ci-cd`. It does not read APK files. Small stand-ins hold the facts that the check compares:
+
+<Snippet file="ci-cd/src/main/kotlin/NaiveUpdateCheck.kt" region="model" />
+
+- `Cert` stands in for a signing certificate. Two `Cert` objects with the same fingerprint are the same certificate.
+- `Apk` holds the package name, the `versionCode` and the signer of one APK.
+- `pastSigners` holds the old signers of the APK, oldest first. Each old signer has a set of flags. "Where it breaks" uses this list. `INSTALLED_DATA` has the value of the platform flag with the same name[^signingdetails-114].
+
+The check gets the installed app and the update. It allows the update only if the update has the signer of the installed app and a `versionCode` that is not lower:
+
+<Snippet file="ci-cd/src/main/kotlin/NaiveUpdateCheck.kt" region="check" />
+
+Four tests of the rebuild pass:
+
+- The check allows an update from the same signer with an equal or a higher `versionCode`.
+- The check refuses an update with a lower `versionCode`.
+- The check refuses an update that an unrelated key signs.
+- The check refuses an update whose old signer does not have the `INSTALLED_DATA` flag.
+
+For these inputs, the real package manager gives the same results. "The real thing" shows the code.
+
+## Where it breaks
+
+The check uses one certificate as the identity of the app for all time. It never reads `pastSigners`. Thus the check cannot accept a new key.
+
+The platform has a format for a key change. APK Signature Scheme v3 adds key rotation: an app can change its signing key in an APK update. For this, v3 adds a proof-of-rotation struct to the APK Signing Block[^apksigning-v3]. The struct is a list of the signing certificates of the app, oldest first. Each certificate in the list signs the next certificate, so each new key has a proof that the older key trusts it. Flags on each node tell for which operations the app still trusts that old certificate[^apksigning-v3-por].
+
+The breaking test gives the check an update after such a key change:
+
+<Snippet file="ci-cd/src/test/kotlin/NaiveUpdateCheckTest.kt" region="rotation" />
+
+Key A signed the installed app. The developer rotated the key from A to B. Key B signs the update, and the past signers of the update hold A with the `INSTALLED_DATA` flag. The update also has a higher `versionCode`. The check refuses the update. The test passes, so the flaw occurs.
+
+With this check, an app keeps its first key for all time. If that key becomes compromised or too weak, the developer cannot replace it. The only other path is a new package name, and then the users install the new version as a new app[^app-signing-considerations].
+
+## The real thing
+
+### The installer checks the signer of an update
+
+Before the package manager scans the package of an update, `InstallPackageHelper.preparePackage` checks the signature. A code comment says that the scan checks the signature again later[^installpackagehelper-1884]. If `KeySetManagerService.shouldCheckUpgradeKeySetLocked` returns false, `preparePackage` calls `PackageManagerServiceUtils.verifySignatures`. It gives the method the stored package setting of the installed app and the signing details of the update. If `verifySignatures` throws, `preparePackage` fails the install with the same error code and message[^installpackagehelper-1897].
+
+`verifySignatures` accepts the update if one of two checks passes[^pmsu-488]:
+
+- The signing details of the update give the `INSTALLED_DATA` capability to the signer of the installed app.
+- The signing details of the installed app give the `ROLLBACK` capability to the signer of the update.
+
+If no check passes, `verifySignatures` throws `INSTALL_FAILED_UPDATE_INCOMPATIBLE` with the message "Existing package … signatures do not match newer version; ignoring!"[^pmsu-527]. Prompt 2 of "Try it" shows this message.
+
+<GoDeeper title="the other paths of verifySignatures">
+
+- If no check passes, two fallback checks can run: `matchSignaturesCompat` if the caller sets `compareCompat`, and `matchSignaturesRecover` if the caller sets `compareRecover`[^pmsu-502].
+- If `KeySetManagerService.shouldCheckUpgradeKeySetLocked` returns true, `preparePackage` does not call `verifySignatures`. It checks the upgrade key sets of the installed app. A failure gives `INSTALL_FAILED_UPDATE_INCOMPATIBLE` with the message "Package … upgrade keys do not match the previously installed version"[^installpackagehelper-1890].
+
+</GoDeeper>
+
+### Past signers have capabilities
+
+`SigningDetails` holds the signers of an APK. If the developer rotated the signing key, the v3 signature also holds a proof-of-rotation record: the past signing certificates and the flags that the APK gives to each of them[^signingdetails-90][^asv-366]. Each flag is a capability[^signingdetails-112]:
+
+- `INSTALLED_DATA` (1): accept the data of an installed package with this certificate.
+- `SHARED_USER_ID` (2): accept a shared user ID with a package with this certificate.
+- `PERMISSION` (4): grant signature permissions to packages with this certificate.
+- `ROLLBACK` (8): let the package update to a version that this certificate signs.
+- `AUTH` (16): keep the auth access that this certificate gates.
+
+The [Security and permissions](/production/security-permissions/) chapter covers signature permissions and shared user IDs.
+
+`checkCapability` finds out if a newer APK still gives a capability to an older signer. The flags tell which capabilities the newer signer gives to its previous signers[^signingdetails-728]. If the old app has more than one signer, it cannot rotate its key. Then only an exact match of the signers passes, and the match gives all capabilities. If the old app has one signer, `checkCapability` looks for that signer in the certificates of the newer APK, with the requested flags[^signingdetails-743].
+
+`hasCertificateInternal` does the search. It goes through the past certificates, but not the last one, because the last one is the current signer. If a past certificate is the old signer and has all the requested flags, the search passes. If no past certificate passes, the old signer must be the current signer, and the APK must have only one signer. Thus the current signer gets all capabilities[^signingdetails-933].
+
+This is the fix for the flaw of the rebuild. The identity of an app is not one certificate. It is the current signer, and each past signer with the capabilities that the newer signers still give to it.
+
+### The lineage comes from the v3 block
+
+`ApkSignatureSchemeV3Verifier` reads the lineage from the proof-of-rotation attribute of the v3 signer, with the ID `0x3ba06f8c`[^v3verifier-621][^v3verifier-647]. The last certificate of the lineage must be the certificate that signed the APK. Otherwise, the verifier throws a `SecurityException`: "Terminal certificate in Proof-of-rotation record does not match APK signing certificate"[^v3verifier-674].
+
+`apksigner rotate` writes a lineage, and `apksigner sign --lineage` signs an APK with the rotated key[^apksigner-rotate][^apksigner-examples]. By default, apksig gives a signer of a lineage the flags `INSTALLED_DATA`, `PERMISSION`, `SHARED_USER_ID` and `AUTH`, but not `ROLLBACK`. The value is `0x17`[^lineage-764][^lineage-1050]. A comment in apksig says that `ROLLBACK` removes the benefit of a key change, because a compromised key could take control of the app again[^lineage-89]. Thus, after a rotation, an update that only the old key signs fails: the lineage of the installed app does not give `ROLLBACK` to the old key[^pmsu-488]. Prompt 3 of "Try it" shows both results.
+
+### The platform picks one signature block
+
+At install, `ApkSignatureVerifier` tries the signature schemes from the newest to the oldest: v4, then v3, then v2, then v1 (JAR). A minimum scheme version stops the fallback[^asv-166][^asv-198]. If an app targets API level 30 or higher, the minimum scheme is v2[^asv-579]. The [APK chapter](/launch-path/apk/) shows where the APK Signing Block is in the file.
+
+Since Android 11, an app that targets API level 30 or higher and has only a v1 signature must also have a v2 or newer signature. Users cannot install or update such an app on devices with Android 11[^android-11-signature].
+
+Since Android 11, the verifier tries a v4 signature first, and then v3, v2 and v1[^asv-11-102][^asv-11-120].
+
+The v3 family has three blocks: v3 (`0xf05368c0`), v3.1 (`0x1b93ad61`) and v3.2 (`0x70e1c89f`)[^v3verifier-78]. The v3 verifier tries the v3.1 block, and then the v3 block. If the aconfig flag `apk_pqc_hybrid_signing` is on, it tries the v3.2 block first[^v3verifier-146]. In a block, the verifier ignores a signer whose `minSdkVersion` to `maxSdkVersion` range does not include the version of the platform[^v3verifier-254][^v3verifier-357].
+
+By default, `apksigner sign` puts the rotated signer in the v3.1 block, which only Android 13 (API level 33) and higher read[^help-sign-66]. Devices on Android 13 or higher use the rotated signer in the v3.1 block. Older devices use the original signer in the v3 block[^apksigning-v3-1].
+
+Since Android 13, the platform reads the v3.1 block: the verifier looks for the v3.1 block first, and then for the v3 block[^v3verifier-13-140].
+
+<GoDeeper title="v3.2: hybrid signatures in Android 17">
+
+Android 17 adds APK Signature Scheme v3.2, a hybrid scheme. It signs an APK with a classical algorithm, for example RSA, and with a post-quantum algorithm[^apksigning-v3-2]. A v3.2 block has exactly two signers[^apksigning-v3-2-block]. The platform treats the hybrid block as an implicit key rotation. It adds the new classical key to the lineage as the next-to-last key, and uses the post-quantum key as the current signer[^apksigning-v3-2-purpose]. The APK must also have a v3.0 or v3.1 block with one classical key, so that lower Android versions can install the app[^apksigning-v3-2-best].
+
+At `android-17.0.0_r1`, the release config `cp2a` sets the aconfig flag `android.security.apk_pqc_hybrid_signing` to `ENABLED` and `READ_ONLY`[^cp2a-flag]. This flag turns on the v3.2 path in the verifier[^v3verifier-146] and in `SigningDetails.checkCapability`[^signingdetails-755]. If a hybrid signer takes part in a capability check, `checkV32HybridCapability` also refuses the reuse of a key between the hybrid signers and the older signers[^signingdetails-787].
+
+</GoDeeper>
+
+### The versionCode must not decrease
+
+The package manager also compares the `versionCode`. `verifyReplacingVersionCode` calls `checkDowngrade` on the installed package, unless `isDowngradePermitted` returns true. A failure gives `INSTALL_FAILED_VERSION_DOWNGRADE` with a message that starts with "Downgrade detected: "[^installpackagehelper-3052]. `checkDowngrade` refuses a lower `versionCode` with the message "Update version code … is older than current …". An equal `versionCode` passes this test, and then the check compares the revision codes[^pmsu-1375].
+
+`isDowngradePermitted` allows a downgrade only if the install flags have `INSTALL_REQUEST_DOWNGRADE`. Then it allows the downgrade if the platform build or the installed app is debuggable, or if the install flags also have `INSTALL_ALLOW_DOWNGRADE`. A code comment says that on user builds, only the sessions that the system server starts can downgrade an app[^pmsu-935].
+
+Give each release a greater `versionCode`. Google Play allows at most 2100000000, and you cannot upload a `versionCode` that a previous version used[^versioning-settings]. The [Toolchain versions](/production/toolchain-versions/) chapter covers `minSdk`, `targetSdk` and the target API rules of Google Play.
+
+### Gradle signs the build in CI
+
+Gradle does not sign the release APK or AAB unless the build has a signing configuration. The `signingConfig` of the release build type names the signing configuration. Do not put the passwords in the build file. Read them from environment variables[^build-variants-signing]. Or keep the signing information in a `keystore.properties` file, for example on the build server of a CI tool, and keep that file out of source control[^app-signing-secure]. The [Gradle and the build](/production/gradle-build/) chapter covers build types and product flavors.
+
+AGP checks the keystore file of the signing configuration of a variant in `ValidateSigningTask`[^validatesigningtask-49]:
+
+- If the configuration names no keystore, the build fails with "Keystore file not set for signing config …"[^validatesigningtask-89].
+- If the configuration uses the default debug keystore, AGP makes that keystore if it does not exist[^validatesigningtask-90][^validatesigningtask-126]. Android Studio makes the debug keystore in `$HOME/.android/debug.keystore`[^app-signing-debug].
+- If another keystore file does not exist, the build fails with "Keystore file '…' not found for signing config '…'."[^validatesigningtask-99]
+
+With a signing configuration, Gradle signs and aligns the APK, and the install task of the release build type becomes available[^building-cmdline-gradle-signing].
+
+### The pipeline builds a bundle
+
+An app bundle holds all compiled code and resources of an app. Google Play makes the APKs from it and signs them. Since August 2021, new apps must publish on Google Play with an app bundle[^app-bundle].
+
+The `.aab` file that you upload to Google Play is a signed binary. It has one directory for each module: `base/` for the base module, and one directory for each feature module. Each module has a `manifest/` and a `dex/` directory. The bundle also has `BUNDLE-METADATA/`, with files for tools and app stores that do not go into the APKs[^app-bundle-format]. From the bundle, Google Play makes a base APK, configuration APKs for a screen density, a CPU architecture or a language, and feature module APKs. On Android 5.0 and higher, the platform installs these split APKs as one app[^app-bundle-format-split].
+
+A command-line build makes the bundle with the `bundle<Variant>` task, for example `bundleRelease`. To sign an AAB by hand, use `jarsigner`, not `apksigner`[^building-cmdline-bundle]. If the variant has a signing configuration, `FinalizeBundleTask` signs the AAB with `AabFlinger`[^finalizebundletask-158]. If the variant has no signing configuration, the task writes the AAB with no signature[^finalizebundletask-170].
+
+bundletool is the tool that Android Studio, AGP and Google Play use to build an app bundle. bundletool can also make the APKs from an app bundle[^bundletool]. To test a bundle, `bundletool build-apks` writes an APK set, a `.apks` file, and signs the APKs with the keystore that you give[^bundletool-generate]. If you give no keystore, `build-apks` signs the APKs with the debug keystore, if the file exists. Otherwise, it writes APKs with no signature and prints "WARNING: The APKs won't be signed and thus not installable unless you also pass a keystore via the flag --ks. See the command help for more information."[^buildapkscommand-1786] bundletool looks for `.android/debug.keystore` under `ANDROID_SDK_HOME`, `user.home` or `HOME`. It uses the alias `AndroidDebugKey` and the password `android`[^debugkeystoreutils-40][^debugkeystoreutils-72]. Thus, on a CI machine with no debug keystore, give `--ks` and `--ks-key-alias`. Each of these flags needs the other[^buildapkscommand-1778].
+
+`bundletool install-apks` reads the spec of the connected device. It selects the APKs of the APK set that match the spec, and installs them in one call[^installapkscommand-202][^installapkscommand-215][^installapkscommand-232]. On a device with Android 5.0 or higher, it pushes the base APK, the feature module APKs and the configuration APKs that the device needs[^bundletool-deploy].
+
+The package manager checks the APKs of one install session together. The first APK sets the package name, the `versionCode` and the signing details of the session[^session-4624]. Each APK must have the same package name, the same `versionCode` and exactly the same signatures. If not, the install fails with `INSTALL_FAILED_INVALID_APK`[^session-5154]. A session that adds split APKs to an installed app also checks the package name and the `versionCode` of the installed app, and the signatures of its base APK[^session-4803]. A split name can occur only one time[^session-4609]. A full install must include a base APK[^session-4776]. If the base APK requires splits that the session does not have, the install fails with `INSTALL_FAILED_MISSING_SPLIT`[^session-4787]. On Android 10 and higher, a sideloaded install that does not have a required split APK fails[^app-bundle-other].
+
+### Google Play signs and rolls out the release
+
+With Play App Signing, the developer keeps the upload key and signs the bundle with it for the upload. Google signs the APKs for the devices with the app signing key[^app-signing-play]. If you lose the upload key or it becomes compromised, Google can reset it[^play-app-signing]. The app signing key stays the same, so you can continue to upload updates of the original app[^app-signing-play].
+
+Google Play can also upgrade the app signing key[^app-signing-upgrade]. New apps get quantum-ready hybrid signing, which devices on Android 17 or higher verify with v3.2. After a key upgrade, Android 17 and higher enforce the hybrid key, and Android 13 to 16 enforce the newest classical key (v3.1). On Android 7 to 12, the platform itself does not enforce the upgraded key[^play-app-signing].
+
+A release goes to a track: internal testing, closed testing, open testing or production. After you publish an app on an open track, you cannot change its signing key[^play-release]. An update can roll out to a percentage of users, but a first release cannot[^play-release-rollout].
+
+A staged rollout sends an update to a percentage of users. The percentage does not increase automatically. If you halt the rollout, no more users get the version, but the users who have it keep it. To fix a problem, roll out a new release with a fixed app bundle[^staged-rollouts]. This agrees with the downgrade check: the platform does not move a user back to a lower `versionCode`[^pmsu-1375]. The [Observability](/production/observability/) chapter shows how to watch crashes and ANRs during a rollout.
+
+In the Google Play Developer API, `edits.insert` makes an edit for an app, `edits.bundles.upload` adds an app bundle to the edit, `edits.validate` checks the edit, and `edits.commit` commits it[^publisher-edits][^publisher-bundles]. A track release names its version codes and a status: `draft`, `inProgress`, `halted` or `completed`. `userFraction` sets the fraction of users of a staged release. You can set it only if the status is `inProgress` or `halted`[^edits-tracks-release][^edits-tracks-status]. The [Testing](/production/testing/) chapter covers the tests that run in CI.
+
+## Mental model
+
+The identity of an app is its signer and the lineage of its past signers, with a flag set for each past signer. A pipeline keeps this identity and makes the `versionCode` greater for each release. Gradle signs the AAB with a key from a signing configuration that reads its secrets from outside the build files. Google Play makes the split APKs from the bundle and signs them with the app signing key. On the device, the package manager checks the APKs of an install session together, and each APK must have exactly the same signers. The package manager accepts an update if the update gives `INSTALLED_DATA` to the installed signer, or if the installed app gives `ROLLBACK` to the new signer. The lineage with these flags comes from the v3 family block that the verifier picks: v3.2, v3.1 or v3. The package manager also refuses a lower `versionCode`. A key rotation adds the new key to the end of the lineage, and the old key stays in the lineage with its flags.
+
+```mermaid
+flowchart TD
+  ci["CI: Gradle signs the AAB with the key of its signing configuration"] --> play["Google Play: makes split APKs and signs them with the app signing key"]
+  play --> session["Install session: each APK has the same package, versionCode and signers"]
+  session --> sig{"Signer check: INSTALLED_DATA to the installed signer, or ROLLBACK to the new signer"}
+  session --> ver{"versionCode check: not lower than the installed versionCode"}
+  block["v3.2, v3.1 or v3 block: current signer and lineage with flags"] --> sig
+  sig -- "no" --> f1["INSTALL_FAILED_UPDATE_INCOMPATIBLE"]
+  ver -- "no" --> f2["INSTALL_FAILED_VERSION_DOWNGRADE"]
+  sig -- "yes" --> ok["The update installs if both checks pass"]
+  ver -- "yes" --> ok
+```
+
+## Try it
+
+### 1. Fix the rebuild
+
+Change `NaiveUpdateCheck` so that it also allows an update if the installed signer is one of the `pastSigners` of the update and has the `INSTALLED_DATA` flag. Keep the `versionCode` check for both cases. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :ci-cd:test
+```
+
+The breaking test fails, because the flaw is gone. The other four tests pass, so the check still allows the same signer, and still refuses a lower `versionCode`, an unrelated key and an old signer without the `INSTALLED_DATA` flag. The Gradle output includes these lines:
+
+```
+NaiveUpdateCheckTest > naiveUpdateCheck_rejectsUpdate_afterKeyRotation() FAILED
+    org.opentest4j.AssertionFailedError at NaiveUpdateCheckTest.kt:34
+
+5 tests completed, 1 failed
+```
+
+### 2. Install an update that another key signs
+
+Start an emulator with the system image of the checked stamp. From the repo root, build the release APK of the `ciCd` flavor of the launch app:
+
+```sh
+samples/gradlew -p samples :launch-app:assembleCiCdRelease
+```
+
+The `ciCd` flavor has its own application ID, so the key changes of these prompts do not touch the `launchPath` app of Section 1. The prompts sign copies of its release APK with other keys. `apksigner sign` removes each signature that the APK already has, and then signs the APK[^help-sign-3]. The prompts use `apksigner` from the build tools 37.0.0. By default, `apksigner` also signs with APK Signature Scheme v4, if the min and max SDK versions allow it. A v4 signature goes into a separate `.idsig` file[^apksigner-options]. The prompts turn off v4 with `--v4-signing-enabled false`, so `apksigner` writes no `.idsig` file.
+
+Set the paths, go to a new temporary directory, and make two keystores, `a.jks` and `b.jks`:
+
+```sh
+APK=$PWD/samples/launch-app/build/outputs/apk/ciCd/release/launch-app-ciCd-release.apk
+APKSIGNER=$ANDROID_HOME/build-tools/37.0.0/apksigner
+cd "$(mktemp -d)"
+keytool -genkeypair -keystore a.jks -alias a -keyalg RSA -keysize 2048 -validity 10000 -storepass afp-ci-cd -dname CN=a
+keytool -genkeypair -keystore b.jks -alias b -keyalg RSA -keysize 2048 -validity 10000 -storepass afp-ci-cd -dname CN=b
+```
+
+Sign a copy with key A. If the `ciCd` app is on the emulator, run `adb uninstall io.github.imgurpreetsk.afp.launchapp.ciCd` first. Then install the copy:
+
+```sh
+$APKSIGNER sign --v4-signing-enabled false --ks a.jks --ks-pass pass:afp-ci-cd --out a.apk $APK
+adb install a.apk
+```
+
+The last line of the output is:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Success
+```
+
+Read the stored install facts of the app:
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.ciCd | grep -E 'versionCode=|apkSigningVersion=|signatures='
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+    versionCode=… minSdk=29 targetSdk=37
+    apkSigningVersion=…
+    signatures=PackageSignatures{… version:…, signatures:[…], past signatures:[]}
+```
+
+`dumpsys` prints the stored `versionCode`, `minSdk` and `targetSdk`, the signature scheme version and the stored signatures[^settings-5362][^settings-5397][^settings-5629]. The `signatures=` value shows the scheme version, a hash of each current signer, and each past signer with its flags in hex[^packagesignatures-325]. The list of past signatures is empty, so the package manager stores one signer and no lineage.
+
+Sign a second copy with key B, and install it as an update:
+
+```sh
+$APKSIGNER sign --v4-signing-enabled false --ks b.jks --ks-pass pass:afp-ci-cd --out b.apk $APK
+adb install -r b.apk
+```
+
+The last line of the output ends with:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package io.github.imgurpreetsk.afp.launchapp.ciCd signatures do not match newer version; ignoring!]
+```
+
+If a session install succeeds with no warnings, `pm` prints `Success`[^pmshell-1656]. If it fails, `pm` prints `Failure [`, the status message and `]`[^pmshell-4482]. The session makes the status message from the error code and the message of the failure[^session-6786]. Here the message comes from `verifySignatures`[^pmsu-527]. The rebuild copies this rule.
+
+### 3. Rotate the key
+
+In the same directory, write a lineage from key A to key B. Sign a third copy with both keys and the lineage, and install it as an update:
+
+```sh
+$APKSIGNER rotate --out lineage --old-signer --ks a.jks --ks-pass pass:afp-ci-cd --new-signer --ks b.jks --ks-pass pass:afp-ci-cd
+$APKSIGNER sign --v4-signing-enabled false --ks a.jks --ks-pass pass:afp-ci-cd --next-signer --ks b.jks --ks-pass pass:afp-ci-cd --lineage lineage --out ab.apk $APK
+adb install -r ab.apk
+```
+
+The last line of the output is:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Success
+```
+
+Read the stored signatures again:
+
+```sh
+adb shell dumpsys package io.github.imgurpreetsk.afp.launchapp.ciCd | grep 'signatures='
+```
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+    signatures=PackageSignatures{… version:…, signatures:[…], past signatures:[… flags: 17, … flags: 17]}
+```
+
+Then install the copy that only key A signs:
+
+```sh
+adb install -r a.apk
+```
+
+The last line of the output ends with:
+
+{/* Edit step: capture this output on the emulator of the checked stamp. */}
+
+```
+Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package io.github.imgurpreetsk.afp.launchapp.ciCd signatures do not match newer version; ignoring!]
+```
+
+- The rotated update installs. Through its lineage, the update gives `INSTALLED_DATA` to key A[^pmsu-488][^signingdetails-933]. This is the fix for the flaw of the rebuild.
+- The past signatures are key A and then key B. Each has the flags `17` in hex: the apksig default `0x17`, with `INSTALLED_DATA`, `SHARED_USER_ID`, `PERMISSION` and `AUTH`, and with no `ROLLBACK`[^packagesignatures-325][^lineage-764].
+- The copy that only key A signs does not install, because the lineage of the installed app does not give `ROLLBACK` to key A[^pmsu-488].
+- Android 17 reads the rotated signer from the v3.1 block, where `apksigner` puts it by default[^v3verifier-146][^help-sign-66].
+
+[^apksigning]: App signing: [https://source.android.com/docs/security/features/apksigning](https://source.android.com/docs/security/features/apksigning)
+[^app-signing-considerations]: Sign your app, "Signing considerations": [https://developer.android.com/studio/publish/app-signing#considerations](https://developer.android.com/studio/publish/app-signing#considerations)
+[^versioning-settings]: Version your app, "Version settings": [https://developer.android.com/studio/publish/versioning#versioningsettings](https://developer.android.com/studio/publish/versioning#versioningsettings)
+[^app-signing-play]: Sign your app, "Play App Signing": [https://developer.android.com/studio/publish/app-signing#app-signing-google-play](https://developer.android.com/studio/publish/app-signing#app-signing-google-play)
+[^validatesigningtask-90]: ValidateSigningTask.kt, lines 90–95: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#90](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#90)
+[^validatesigningtask-126]: ValidateSigningTask.kt, line 126: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#126](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#126)
+[^app-signing-debug]: Sign your app, "Sign your debug build": [https://developer.android.com/studio/publish/app-signing#debug-mode](https://developer.android.com/studio/publish/app-signing#debug-mode)
+[^app-signing-upgrade]: Sign your app, "Upgrade your app signing key": [https://developer.android.com/studio/publish/app-signing#upgrade_key](https://developer.android.com/studio/publish/app-signing#upgrade_key)
+[^signingdetails-114]: SigningDetails.java, lines 114–115: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#114](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#114)
+[^apksigning-v3]: APK signature scheme v3: [https://source.android.com/docs/security/features/apksigning/v3](https://source.android.com/docs/security/features/apksigning/v3)
+[^apksigning-v3-por]: APK signature scheme v3, "Proof-of-rotation and self-trusted-old-certs structs": [https://source.android.com/docs/security/features/apksigning/v3#proof-of-rotation-and-self-trusted-old-certs-structs](https://source.android.com/docs/security/features/apksigning/v3#proof-of-rotation-and-self-trusted-old-certs-structs)
+[^installpackagehelper-1884]: InstallPackageHelper.java, lines 1884–1886: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#1884](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#1884)
+[^installpackagehelper-1897]: InstallPackageHelper.java, lines 1897–1919: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#1897](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#1897)
+[^pmsu-488]: PackageManagerServiceUtils.java, lines 488–493: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#488](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#488)
+[^pmsu-527]: PackageManagerServiceUtils.java, lines 527–531: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#527](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#527)
+[^pmsu-502]: PackageManagerServiceUtils.java, lines 502–518: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#502](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#502)
+[^installpackagehelper-1890]: InstallPackageHelper.java, lines 1890–1896: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#1890](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#1890)
+[^signingdetails-90]: SigningDetails.java, lines 90–102: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#90](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#90)
+[^asv-366]: ApkSignatureVerifier.java, lines 366–374: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#366](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#366)
+[^signingdetails-112]: SigningDetails.java, lines 112–128: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#112](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#112)
+[^signingdetails-728]: SigningDetails.java, lines 728–736: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#728](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#728)
+[^signingdetails-743]: SigningDetails.java, lines 743–752: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#743](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#743)
+[^signingdetails-933]: SigningDetails.java, lines 933–955: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#933](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#933)
+[^v3verifier-621]: ApkSignatureSchemeV3Verifier.java, line 621: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#621](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#621)
+[^v3verifier-647]: ApkSignatureSchemeV3Verifier.java, lines 647–658: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#647](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#647)
+[^v3verifier-674]: ApkSignatureSchemeV3Verifier.java, lines 674–687: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#674](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#674)
+[^apksigner-rotate]: apksigner, "Rotate signing keys": [https://developer.android.com/tools/apksigner#usage-rotate](https://developer.android.com/tools/apksigner#usage-rotate)
+[^apksigner-examples]: apksigner, "Sign an APK" examples: [https://developer.android.com/tools/apksigner#examples-sign](https://developer.android.com/tools/apksigner#examples-sign)
+[^lineage-764]: SigningCertificateLineage.java, lines 764–767: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java#764](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java#764)
+[^lineage-1050]: SigningCertificateLineage.java, lines 1050–1052: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java#1050](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java#1050)
+[^lineage-89]: SigningCertificateLineage.java, lines 89–95: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java#89](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/main/java/com/android/apksig/SigningCertificateLineage.java#89)
+[^asv-166]: ApkSignatureVerifier.java, lines 166–196: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#166](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#166)
+[^asv-198]: ApkSignatureVerifier.java, lines 198–241: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#198](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#198)
+[^asv-579]: ApkSignatureVerifier.java, lines 579–583: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#579](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#579)
+[^android-11-signature]: Android 11 behavior changes, "APK Signature Scheme v2 now required": [https://developer.android.com/about/versions/11/behavior-changes-11#minimum-signature-scheme](https://developer.android.com/about/versions/11/behavior-changes-11#minimum-signature-scheme)
+[^asv-11-102]: ApkSignatureVerifier.java at android-11.0.0_r1, lines 102–111: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#102](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#102)
+[^asv-11-120]: ApkSignatureVerifier.java at android-11.0.0_r1, line 120: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#120](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-11.0.0_r1/core/java/android/util/apk/ApkSignatureVerifier.java#120)
+[^v3verifier-78]: ApkSignatureSchemeV3Verifier.java, lines 78–80: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#78](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#78)
+[^v3verifier-146]: ApkSignatureSchemeV3Verifier.java, lines 146–171: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#146](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#146)
+[^v3verifier-254]: ApkSignatureSchemeV3Verifier.java, lines 254–256: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#254](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#254)
+[^v3verifier-357]: ApkSignatureSchemeV3Verifier.java, lines 357–397: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#357](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#357)
+[^help-sign-66]: help_sign.txt, lines 66–73: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#66](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#66)
+[^apksigning-v3-1]: APK signature scheme v3.1: [https://source.android.com/docs/security/features/apksigning/v3-1](https://source.android.com/docs/security/features/apksigning/v3-1)
+[^v3verifier-13-140]: ApkSignatureSchemeV3Verifier.java at android-13.0.0_r1, lines 140–154: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#140](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/core/java/android/util/apk/ApkSignatureSchemeV3Verifier.java#140)
+[^apksigning-v3-2-purpose]: APK signature scheme v3.2, "Purpose and details": [https://source.android.com/docs/security/features/apksigning/v3-2#purpose-details](https://source.android.com/docs/security/features/apksigning/v3-2#purpose-details)
+[^apksigning-v3-2-best]: APK signature scheme v3.2, "Best practices for transitioning": [https://source.android.com/docs/security/features/apksigning/v3-2#best-practices](https://source.android.com/docs/security/features/apksigning/v3-2#best-practices)
+[^cp2a-flag]: apk_pqc_hybrid_signing_flag_values.textproto, lines 1–6: [https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/aconfig/cp2a/android.security/apk_pqc_hybrid_signing_flag_values.textproto#1](https://android.googlesource.com/platform/build/release/+/refs/tags/android-17.0.0_r1/aconfig/cp2a/android.security/apk_pqc_hybrid_signing_flag_values.textproto#1)
+[^signingdetails-755]: SigningDetails.java, lines 755–775: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#755](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#755)
+[^signingdetails-787]: SigningDetails.java, lines 787–867: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#787](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/SigningDetails.java#787)
+[^installpackagehelper-3052]: InstallPackageHelper.java, lines 3052–3062: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#3052](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/InstallPackageHelper.java#3052)
+[^pmsu-1375]: PackageManagerServiceUtils.java, lines 1375–1407: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#1375](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#1375)
+[^pmsu-935]: PackageManagerServiceUtils.java, lines 935–946: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#935](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java#935)
+[^build-variants-signing]: Configure build variants, "Configure signing settings": [https://developer.android.com/build/build-variants#signing](https://developer.android.com/build/build-variants#signing)
+[^app-signing-secure]: Sign your app, "Remove signing information from your build files": [https://developer.android.com/studio/publish/app-signing#secure-shared-keystore](https://developer.android.com/studio/publish/app-signing#secure-shared-keystore)
+[^validatesigningtask-49]: ValidateSigningTask.kt, lines 49–58: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#49](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#49)
+[^validatesigningtask-89]: ValidateSigningTask.kt, line 89: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#89](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#89)
+[^validatesigningtask-99]: ValidateSigningTask.kt, lines 99–102: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#99](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/ValidateSigningTask.kt#99)
+[^building-cmdline-gradle-signing]: Build your app from the command line, "Configure Gradle to sign your app": [https://developer.android.com/build/building-cmdline#gradle_signing](https://developer.android.com/build/building-cmdline#gradle_signing)
+[^app-bundle]: About Android App Bundles: [https://developer.android.com/guide/app-bundle](https://developer.android.com/guide/app-bundle)
+[^app-bundle-format]: The Android App Bundle format: [https://developer.android.com/guide/app-bundle/app-bundle-format](https://developer.android.com/guide/app-bundle/app-bundle-format)
+[^app-bundle-format-split]: The Android App Bundle format, "Overview of split APKs": [https://developer.android.com/guide/app-bundle/app-bundle-format#split_apks](https://developer.android.com/guide/app-bundle/app-bundle-format#split_apks)
+[^building-cmdline-bundle]: Build your app from the command line, "Build an app bundle with Gradle": [https://developer.android.com/build/building-cmdline#bundle_build_gradle](https://developer.android.com/build/building-cmdline#bundle_build_gradle)
+[^finalizebundletask-158]: FinalizeBundleTask.kt, lines 158–169: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/FinalizeBundleTask.kt#158](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/FinalizeBundleTask.kt#158)
+[^finalizebundletask-170]: FinalizeBundleTask.kt, line 170: [https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/FinalizeBundleTask.kt#170](https://android.googlesource.com/platform/tools/base/+/refs/tags/studio-2026.2.2/build-system/gradle-core/src/main/java/com/android/build/gradle/internal/tasks/FinalizeBundleTask.kt#170)
+[^bundletool]: bundletool: [https://developer.android.com/tools/bundletool](https://developer.android.com/tools/bundletool)
+[^bundletool-generate]: bundletool, "Generate a set of APKs from your app bundle": [https://developer.android.com/tools/bundletool#generate_apks](https://developer.android.com/tools/bundletool#generate_apks)
+[^buildapkscommand-1786]: BuildApksCommand.java, lines 1786–1799: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/BuildApksCommand.java#L1786-L1799](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/BuildApksCommand.java#L1786-L1799)
+[^debugkeystoreutils-40]: DebugKeystoreUtils.java, lines 40–45: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/DebugKeystoreUtils.java#L40-L45](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/DebugKeystoreUtils.java#L40-L45)
+[^debugkeystoreutils-72]: DebugKeystoreUtils.java, lines 72–84: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/DebugKeystoreUtils.java#L72-L84](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/DebugKeystoreUtils.java#L72-L84)
+[^buildapkscommand-1778]: BuildApksCommand.java, lines 1778–1785: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/BuildApksCommand.java#L1778-L1785](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/BuildApksCommand.java#L1778-L1785)
+[^installapkscommand-202]: InstallApksCommand.java, line 202: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java#L202](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java#L202)
+[^installapkscommand-215]: InstallApksCommand.java, lines 215–216: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java#L215-L216](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java#L215-L216)
+[^installapkscommand-232]: InstallApksCommand.java, lines 232–237: [https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java#L232-L237](https://github.com/google/bundletool/blob/1.18.3/src/main/java/com/android/tools/build/bundletool/commands/InstallApksCommand.java#L232-L237)
+[^bundletool-deploy]: bundletool, "Deploy APKs to a connected device": [https://developer.android.com/tools/bundletool#deploy_with_bundletool](https://developer.android.com/tools/bundletool#deploy_with_bundletool)
+[^session-4624]: PackageInstallerSession.java, lines 4624–4631: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4624](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4624)
+[^session-5154]: PackageInstallerSession.java, lines 5154–5179: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#5154](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#5154)
+[^session-4803]: PackageInstallerSession.java, lines 4803–4820: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4803](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4803)
+[^session-4609]: PackageInstallerSession.java, lines 4609–4612: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4609](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4609)
+[^session-4776]: PackageInstallerSession.java, lines 4776–4780: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4776](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4776)
+[^session-4787]: PackageInstallerSession.java, lines 4787–4791: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4787](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#4787)
+[^app-bundle-other]: About Android App Bundles, "Other considerations": [https://developer.android.com/guide/app-bundle#other_considerations](https://developer.android.com/guide/app-bundle#other_considerations)
+[^play-app-signing]: Use Play App Signing: [https://support.google.com/googleplay/android-developer/answer/9842756](https://support.google.com/googleplay/android-developer/answer/9842756)
+[^play-release]: Prepare and roll out a release: [https://support.google.com/googleplay/android-developer/answer/9859348](https://support.google.com/googleplay/android-developer/answer/9859348)
+[^play-release-rollout]: Prepare and roll out a release, "Step 3: Review and roll out your release": [https://support.google.com/googleplay/android-developer/answer/9859348#rollout](https://support.google.com/googleplay/android-developer/answer/9859348#rollout)
+[^staged-rollouts]: Release app updates with staged rollouts: [https://support.google.com/googleplay/android-developer/answer/6346149](https://support.google.com/googleplay/android-developer/answer/6346149)
+[^publisher-edits]: Google Play Developer API, "REST Resource: v3.edits": [https://developers.google.com/android-publisher/api-ref/rest#rest-resource:-v3.edits](https://developers.google.com/android-publisher/api-ref/rest#rest-resource:-v3.edits)
+[^publisher-bundles]: Google Play Developer API, "REST Resource: v3.edits.bundles": [https://developers.google.com/android-publisher/api-ref/rest#rest-resource:-v3.edits.bundles](https://developers.google.com/android-publisher/api-ref/rest#rest-resource:-v3.edits.bundles)
+[^edits-tracks-release]: REST Resource: edits.tracks, "Release": [https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks#release](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks#release)
+[^edits-tracks-status]: REST Resource: edits.tracks, "Status": [https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks#status](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks#status)
+[^apksigning-v3-2]: APK signature scheme v3.2: [https://source.android.com/docs/security/features/apksigning/v3-2](https://source.android.com/docs/security/features/apksigning/v3-2)
+[^apksigning-v3-2-block]: APK signature scheme v3.2, "APK signature scheme v3.2 block": [https://source.android.com/docs/security/features/apksigning/v3-2#apk-scheme-block](https://source.android.com/docs/security/features/apksigning/v3-2#apk-scheme-block)
+[^help-sign-3]: help_sign.txt, lines 3–4: [https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#3](https://android.googlesource.com/platform/tools/apksig/+/refs/tags/android-17.0.0_r1/src/apksigner/java/com/android/apksigner/help_sign.txt#3)
+[^apksigner-options]: apksigner, "General options": [https://developer.android.com/tools/apksigner#options-sign-general](https://developer.android.com/tools/apksigner#options-sign-general)
+[^settings-5362]: Settings.java, lines 5362–5367: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5362](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5362)
+[^settings-5397]: Settings.java, lines 5397–5399: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5397](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5397)
+[^settings-5629]: Settings.java, line 5629: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5629](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/Settings.java#5629)
+[^packagesignatures-325]: PackageSignatures.java, lines 325–352: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageSignatures.java#325](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageSignatures.java#325)
+[^pmshell-1656]: PackageManagerShellCommand.java, lines 1656–1666: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java#1656](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java#1656)
+[^pmshell-4482]: PackageManagerShellCommand.java, lines 4482–4498: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java#4482](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageManagerShellCommand.java#4482)
+[^session-6786]: PackageInstallerSession.java, lines 6786–6792: [https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#6786](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#6786)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The app instruments itself. The test package and the target package are one package, so the signature check of AMS passes. -->
+    <instrumentation
+        android:name=".WaitInstrumentation"
+        android:targetPackage="io.github.imgurpreetsk.afp.launchapp.instrumentedTesting" />
+
+    <application>
+        <!-- The flavor has one launcher icon, so this element removes the activity of src/main from the merged manifest. -->
+        <activity
+            android:name=".MainActivity"
+            tools:node="remove" />
+        <activity
+            android:name=".LoadingActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
