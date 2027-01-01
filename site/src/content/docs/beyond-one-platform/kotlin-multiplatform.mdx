@@ -202,6 +202,23 @@ A Kotlin/Native library is a zip file. It holds serialized Kotlin IR in `ir/`, t
 
 </GoDeeper>
 
+## Mental model
+
+A KMP project is a graph of source sets. `dependsOn` edges connect each platform source set, through the intermediate source sets, to `commonMain`, and by default, the hierarchy template makes these edges. Kotlin runs one compilation for each target, over the source sets of that target. Before Kotlin 2.0.0, these source sets shared one scope, so a call in common code could bind to a platform overload. K2 makes one compiler module for each source set and analyzes the modules in `dependsOn` order. A call sees its own source set and the source sets that it depends on. Libraries are the exception: by default, all modules of a compilation share the platform libraries. After the frontend, the IR actualizer replaces each expect with its actual and merges the IR fragments into one IR. The backend of the target converts this IR: to JVM `.class` files for Android, and to a klib and a final binary for iOS.
+
+```mermaid
+flowchart LR
+  android["androidMain"] -->|dependsOn| common["commonMain"]
+  iosArm64["iosArm64Main"] -->|dependsOn| ios["iosMain, appleMain, nativeMain"]
+  ios -->|dependsOn| common
+  android -.->|"Android compilation"| k2a["K2: one compiler module for each source set, in dependsOn order"]
+  iosArm64 -.->|"iosArm64 compilation"| k2i["K2: one compiler module for each source set, in dependsOn order"]
+  libs["Platform libraries of the target: all modules share them"] --> k2a
+  libs --> k2i
+  k2a --> acta["IR actualizer: expect to actual, one IR"] --> jvm["JVM backend: .class files, then D8"]
+  k2i --> acti["IR actualizer: expect to actual, one IR"] --> native["Kotlin/Native backend: klib and framework"]
+```
+
 [^android-kmp]: Kotlin Multiplatform: [https://developer.android.com/kotlin/multiplatform](https://developer.android.com/kotlin/multiplatform)
 [^discover-common-code]: The basics of Kotlin Multiplatform project structure, "Common code": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code)
 [^discover-targets]: The basics of Kotlin Multiplatform project structure, "Targets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets)
