@@ -219,6 +219,45 @@ flowchart LR
   k2i --> acti["IR actualizer: expect to actual, one IR"] --> native["Kotlin/Native backend: klib and framework"]
 ```
 
+## Try it
+
+### 1. Keep the source sets apart
+
+Change `FlatCompiler.compile` so that it keeps the source sets apart, as K2 does: resolve each call only against its own source set and the source sets that it depends on. For each source set of the target, make a scope from the functions of `withDependencies()` of that source set. Then resolve the calls of that source set against its scope. From the repo root, run the tests of the rebuild:
+
+```sh
+samples/gradlew -p samples :kotlin-multiplatform:test
+```
+
+The breaking test fails, because the JVM compilation now binds the call in `commonMain` to `foo(Any)`, as the JS compilation does. The other six tests pass. The Gradle output includes these lines:
+
+```
+FlatCompilerTest > flatCompiler_bindsCommonCallToPlatformOverload_onJvmOnly() FAILED
+    org.opentest4j.AssertionFailedError at FlatCompilerTest.kt:31
+
+7 tests completed, 1 failed
+```
+
+This is the result of the K2 migration guide: on both targets, the call calls the common `foo`[^k2-separation].
+
+### 2. Share the libraries
+
+Keep the change of prompt 1. Then add the limit of the default compilation scheme:
+
+1. Give `compile` a second parameter, `libraries: List<Fn> = emptyList()`. Add these functions to the scope of each source set, as K2 does with the shared platform binary dependencies[^k2kmp-binary-deps].
+2. At the end of `FlatCompilerTest`, add a test. In the test, make a source set `commonMain` with the call `Call("whichFun", "Int", "commonMain")`, and a source set `jvmMain` that depends on it. Compile `jvmMain` with two library functions: `Fn("whichFun", "Any", "library")` of the common part of the library and `Fn("whichFun", "Int", "libraryJvm")` of its JVM part. Assert that the call binds to the function of the JVM part.
+
+Run the tests of the rebuild again. The breaking test still fails because of prompt 1, and the new test passes. The Gradle output includes these lines:
+
+```
+FlatCompilerTest > flatCompiler_bindsCommonCallToPlatformOverload_onJvmOnly() FAILED
+    org.opentest4j.AssertionFailedError at FlatCompilerTest.kt:31
+
+8 tests completed, 1 failed
+```
+
+The call in common code binds to the JVM part of the library, as the call `whichFun(2)` does in the K2 migration guide[^k2-separation].
+
 [^android-kmp]: Kotlin Multiplatform: [https://developer.android.com/kotlin/multiplatform](https://developer.android.com/kotlin/multiplatform)
 [^discover-common-code]: The basics of Kotlin Multiplatform project structure, "Common code": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code)
 [^discover-targets]: The basics of Kotlin Multiplatform project structure, "Targets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets)
