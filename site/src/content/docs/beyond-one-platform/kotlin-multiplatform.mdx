@@ -83,6 +83,20 @@ The K2 migration guide describes the same rule: Kotlin resolves a call to the fu
 
 Before Kotlin 2.0.0, the design of the Kotlin compiler did not let it keep common and platform source sets apart at compile time[^k2-separation]. `FlatCompiler` has the same limit. Two tests check the normal case: `compile` resolves the calls of `jvmMain` and of `commonMain`, and a call in `jvmMain` binds to the function of `jvmMain`. Other tests check `resolve` and `withDependencies`.
 
+## Where it breaks
+
+The breaking test uses the example of the K2 migration guide[^k2-separation]. `commonMain` declares `foo(Any)` and calls `foo(42)`. `jvmMain` declares `foo(Int)`. `jsMain` declares no `foo`:
+
+<Snippet file="kotlin-multiplatform/src/test/kotlin/FlatCompilerTest.kt" region="setup" />
+
+The test compiles the JVM target and the JS target. For each compilation, it checks the function of the call in `commonMain`:
+
+<Snippet file="kotlin-multiplatform/src/test/kotlin/FlatCompilerTest.kt" region="flaw" />
+
+In the JVM compilation, the scope holds `foo(Any)` of `commonMain` and `foo(Int)` of `jvmMain`. The argument `42` is an `Int`, so both functions accept it, and `foo(Int)` is more specific. Thus the call in `commonMain` binds to `foo(Int)` of `jvmMain`. In the JS compilation, the scope holds only `foo(Any)`, so the same call binds to `foo(Any)`. The test passes, so the flaw occurs: one line of common code calls two different functions on two targets.
+
+The flaw also breaks a rule of the source sets: code in `commonMain` cannot use the declarations of `jvmMain`[^discover-compilation]. The K2 migration guide gives the same result for the compiler before Kotlin 2.0.0. On the JVM, the call in common code calls the platform `foo`. On JavaScript, the same call calls the common `foo`[^k2-separation].
+
 [^android-kmp]: Kotlin Multiplatform: [https://developer.android.com/kotlin/multiplatform](https://developer.android.com/kotlin/multiplatform)
 [^discover-common-code]: The basics of Kotlin Multiplatform project structure, "Common code": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#common-code)
 [^discover-targets]: The basics of Kotlin Multiplatform project structure, "Targets": [https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets](https://kotlinlang.org/docs/multiplatform/multiplatform-discover-project.html#targets)
